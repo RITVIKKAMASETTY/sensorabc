@@ -1,0 +1,373 @@
+{% extends "base.html" %}
+{% block title %}Calibration{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Calibration</h1>
+  <p class="page-subtitle">Enter multiple experiments to fit correction factors A and B (C = 1 fixed).</p>
+</div>
+
+<!-- ── Global / Geometry Parameters ─────────────────────────────── -->
+<div class="card">
+  <div class="card-title">Geometry &amp; Gas Parameters <span class="card-title-note">(shared across all experiments)</span></div>
+  <div class="form-grid">
+    <div class="form-group">
+      <label for="g-a">Microhole Radius</label>
+      <div class="input-wrapper">
+        <input type="number" id="g-a" value="5e-6" step="any" min="0">
+        <span class="unit">m</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="g-L">Diffusion Length</label>
+      <div class="input-wrapper">
+        <input type="number" id="g-L" value="1e-4" step="any" min="0">
+        <span class="unit">m</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="g-M">Molecular Mass</label>
+      <div class="input-wrapper">
+        <input type="number" id="g-M" value="32" step="any" min="0">
+        <span class="unit">g/mol</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="g-D0">Reference Diffusion D₀</label>
+      <div class="input-wrapper">
+        <input type="number" id="g-D0" value="0.181" step="any" min="0">
+        <span class="unit">cm²/s</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="g-alpha">Temperature Exponent α</label>
+      <div class="input-wrapper">
+        <input type="number" id="g-alpha" value="1.75" step="any">
+        <span class="unit">—</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Experiment Data ───────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">Experiment Data</div>
+
+  <div class="action-row mb2">
+    <button class="btn btn-secondary btn-sm" onclick="addExpRow()">+ Add Row</button>
+    <label class="btn btn-ghost btn-sm" style="cursor:pointer;" for="csv-upload">⬆ Import CSV</label>
+    <input type="file" id="csv-upload" accept=".csv,.txt" onchange="importCSV(this)">
+    <button class="btn btn-ghost btn-sm" onclick="clearTable()">Clear All</button>
+    <span class="text-dim" style="margin-left:auto;">CSV format: T, P, O2, I_obs (header row required)</span>
+  </div>
+
+  <div class="table-wrapper">
+    <table class="exp-table">
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>T (K)</th>
+          <th>P (atm)</th>
+          <th>O₂ (%)</th>
+          <th>I_obs (A) — magnitude</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody id="exp-tbody">
+        <!-- rows injected by JS -->
+      </tbody>
+    </table>
+  </div>
+
+  <div id="table-msg" class="mt2"></div>
+</div>
+
+<!-- ── Run Calibration ───────────────────────────────────────────── -->
+<div class="action-row">
+  <button class="btn btn-primary" id="calib-btn" onclick="runCalibration()">⚡ Run Calibration</button>
+</div>
+
+<div id="calib-error" class="hidden mt2"></div>
+
+<!-- ── Results ───────────────────────────────────────────────────── -->
+<div id="calib-results" class="hidden mt3">
+
+  <!-- A, B, C -->
+  <div class="card">
+    <div class="card-title">Calibration Coefficients</div>
+    <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));">
+      <div class="metric-card accent">
+        <div class="metric-label">Correction Factor A</div>
+        <div class="metric-value color-accent" id="cr-A">—</div>
+        <div class="metric-unit">weights Knudsen term</div>
+      </div>
+      <div class="metric-card indigo">
+        <div class="metric-label">Correction Factor B</div>
+        <div class="metric-value color-indigo" id="cr-B">—</div>
+        <div class="metric-unit">weights Bulk term</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Normalization C</div>
+        <div class="metric-value" id="cr-C">1.000</div>
+        <div class="metric-unit">fixed (v1)</div>
+      </div>
+    </div>
+
+    <!-- Fit quality -->
+    <div class="divider"></div>
+    <div class="section-label">Fit Quality</div>
+    <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));">
+      <div class="metric-card green">
+        <div class="metric-label">R²</div>
+        <div class="metric-value color-green" id="cr-R2">—</div>
+        <div class="metric-unit">closer to 1 is better</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">RMSE</div>
+        <div class="metric-value" id="cr-RMSE">—</div>
+        <div class="metric-unit">A</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">MAE</div>
+        <div class="metric-value" id="cr-MAE">—</div>
+        <div class="metric-unit">A</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Per-experiment table -->
+  <div class="card">
+    <div class="card-title">Per-Experiment Results</div>
+    <div class="table-wrapper">
+      <table id="per-exp-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>T (K)</th>
+            <th>P (atm)</th>
+            <th>O₂ (%)</th>
+            <th>I_obs (A)</th>
+            <th>Dₖ (m²/s)</th>
+            <th>Dᵦ (m²/s)</th>
+            <th>D_eff,ideal</th>
+            <th>I_ideal (A)</th>
+            <th>D_eff,obs</th>
+            <th>I_corr (A)</th>
+            <th>Err ideal %</th>
+            <th>Err corr %</th>
+          </tr>
+        </thead>
+        <tbody id="per-exp-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Reciprocal table -->
+  <div class="card">
+    <div class="card-title">Regression Inputs <span class="card-title-note">Y = A·X₁ + B·X₂</span></div>
+    <div class="table-wrapper">
+      <table id="recip-table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>O₂ (%)</th>
+            <th>X₁ = 1/Dₖ (s/m²)</th>
+            <th>X₂ = 1/Dᵦ (s/m²)</th>
+            <th>Y = 1/D_eff,obs (s/m²)</th>
+            <th>Y̅ predicted</th>
+            <th>Residual</th>
+          </tr>
+        </thead>
+        <tbody id="recip-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /#calib-results -->
+{% endblock %}
+
+{% block scripts %}
+<script>
+let rowCount = 0;
+
+// Default experiments
+const SEED_ROWS = [
+  { T:823, P:1.0, O2:21,  I_obs:'' },
+  { T:823, P:1.0, O2:40,  I_obs:'' },
+  { T:823, P:1.0, O2:80,  I_obs:'' },
+  { T:823, P:1.0, O2:95,  I_obs:'' },
+];
+
+function addExpRow(data = {}) {
+  rowCount++;
+  const idx = rowCount;
+  const tbody = $('exp-tbody');
+  const tr = document.createElement('tr');
+  tr.id = `row-${idx}`;
+  const T   = data.T    ?? 823;
+  const P   = data.P    ?? 1.0;
+  const O2  = data.O2   ?? '';
+  const Io  = data.I_obs ?? '';
+  tr.innerHTML = `
+    <td style="color:var(--text-dim);padding:0.4rem 0.6rem;">${idx}</td>
+    <td><input type="number" id="r${idx}-T"    value="${T}"  step="any" min="1"    placeholder="T"></td>
+    <td><input type="number" id="r${idx}-P"    value="${P}"  step="any" min="0.001" placeholder="P"></td>
+    <td><input type="number" id="r${idx}-O2"   value="${O2}" step="any" min="0.01" max="99.9" placeholder="O₂"></td>
+    <td><input type="number" id="r${idx}-Iobs" value="${Io}" step="any" min="0"   placeholder="I_obs"></td>
+    <td><button class="btn btn-danger" onclick="deleteRow(${idx})">✕</button></td>
+  `;
+  tbody.appendChild(tr);
+}
+
+function deleteRow(idx) {
+  const tr = $(`row-${idx}`);
+  if (tr) tr.remove();
+}
+
+function clearTable() {
+  $('exp-tbody').innerHTML = '';
+  rowCount = 0;
+  hideEl('calib-results');
+}
+
+function importCSV(input) {
+  const file = input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = e => {
+    const { headers, rows } = parseCSV(e.target.result);
+    if (!headers.includes('t') && !headers.includes('T')) {
+      alert('CSV must have columns: T, P, O2, I_obs (case-insensitive).');
+      return;
+    }
+    rows.forEach(row => {
+      addExpRow({
+        T:    parseFloat(row.t    || row.T    || 823),
+        P:    parseFloat(row.p    || row.P    || 1.0),
+        O2:   parseFloat(row.o2  || row.O2   || 0),
+        I_obs: row.i_obs || row.I_obs || row.iobs || ''
+      });
+    });
+  };
+  reader.readAsText(file);
+  input.value = '';
+}
+
+function collectExperiments() {
+  const experiments = [];
+  const rows = $('exp-tbody').querySelectorAll('tr');
+  for (const tr of rows) {
+    const idx = tr.id.replace('row-','');
+    const T    = parseFloat($(`r${idx}-T`).value);
+    const P    = parseFloat($(`r${idx}-P`).value);
+    const O2   = parseFloat($(`r${idx}-O2`).value);
+    const Iobs = parseFloat($(`r${idx}-Iobs`).value);
+    if ([T, P, O2, Iobs].some(v => !isFinite(v) || isNaN(v)))
+      throw new Error(`Row ${idx} has missing or invalid values.`);
+    if (Iobs <= 0) throw new Error(`Row ${idx}: I_obs must be positive (magnitude).`);
+    experiments.push({ T, P, O2, I_obs: Iobs });
+  }
+  if (experiments.length < 2) throw new Error('At least 2 experiments are needed for regression.');
+  return experiments;
+}
+
+function collectGlobal() {
+  const fields = ['a','L','M','D0','alpha'];
+  const p = {};
+  for (const f of fields) {
+    const v = parseFloat($(`g-${f}`).value);
+    if (!isFinite(v)) throw new Error(`Global parameter "${f}" is invalid.`);
+    p[f] = v;
+  }
+  return p;
+}
+
+function errBadge(pct) {
+  if (pct == null) return '—';
+  const cls = pct < 5 ? 'badge-green' : pct < 15 ? 'badge-yellow' : 'badge-red';
+  return `<span class="badge ${cls}">${pct.toFixed(2)} %</span>`;
+}
+
+async function runCalibration() {
+  const btn = $('calib-btn');
+  clearMsg('calib-error');
+
+  let global_params, experiments;
+  try {
+    global_params = collectGlobal();
+    experiments   = collectExperiments();
+  } catch (e) {
+    showError('calib-error', e.message);
+    return;
+  }
+
+  setLoading(btn, true);
+  try {
+    const resp = await API.post('/api/calibrate', { global_params, experiments });
+    if (resp.status !== 'ok') { showError('calib-error', resp.message); return; }
+
+    const res = resp.result;
+    const A = res.A, B = res.B, C = res.C;
+    const m = res.metrics;
+
+    setText('cr-A', fmtFixed(A, 6));
+    setText('cr-B', fmtFixed(B, 6));
+    setText('cr-C', '1.000');
+    setText('cr-R2',   m.r2   != null ? m.r2.toFixed(5)   : '—');
+    setText('cr-RMSE', fmtSci(m.rmse));
+    setText('cr-MAE',  fmtSci(m.mae));
+
+    // Per-experiment table
+    const perBody = $('per-exp-tbody');
+    perBody.innerHTML = '';
+    for (const e of res.experiments) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${e.exp_index}</td>
+        <td>${e.T}</td>
+        <td>${e.P}</td>
+        <td>${e.O2}</td>
+        <td>${fmtSci(e.I_obs)}</td>
+        <td>${fmtSci(e.Dk)}</td>
+        <td>${fmtSci(e.Db)}</td>
+        <td>${fmtSci(e.Deff_ideal)}</td>
+        <td>${fmtSci(e.I_ideal)}</td>
+        <td>${fmtSci(e.Deff_obs)}</td>
+        <td>${fmtSci(e.I_corr)}</td>
+        <td>${errBadge(e.pct_error_ideal)}</td>
+        <td>${errBadge(e.pct_error_corr)}</td>
+      `;
+      perBody.appendChild(tr);
+    }
+
+    // Reciprocal table
+    const recBody = $('recip-tbody');
+    recBody.innerHTML = '';
+    for (const e of res.experiments) {
+      // Y_pred = A/Dk + B/Db → same as 1/Deff_corr
+      const Y_pred = A * e.inv_Dk + B * e.inv_Db;
+      const resid  = Y_pred - e.inv_Deff_obs;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `
+        <td>${e.exp_index}</td>
+        <td>${e.O2}</td>
+        <td>${fmtSci(e.inv_Dk)}</td>
+        <td>${fmtSci(e.inv_Db)}</td>
+        <td>${fmtSci(e.inv_Deff_obs)}</td>
+        <td>${fmtSci(Y_pred)}</td>
+        <td>${fmtSci(resid)}</td>
+      `;
+      recBody.appendChild(tr);
+    }
+
+    showEl('calib-results');
+  } catch (e) {
+    showError('calib-error', e.message);
+  }
+  setLoading(btn, false);
+}
+
+// Seed default rows on load
+SEED_ROWS.forEach(r => addExpRow(r));
+</script>
+{% endblock %}

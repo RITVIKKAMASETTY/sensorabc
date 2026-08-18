@@ -1,0 +1,283 @@
+{% extends "base.html" %}
+{% block title %}Prediction{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Prediction</h1>
+  <p class="page-subtitle">Use calibrated A, B to predict sensor current for new operating conditions.</p>
+</div>
+
+{% if not calibration %}
+<div class="alert alert-warning">
+  ⚠ No calibration found. Go to <a href="/calibration" style="color:inherit;font-weight:600;">Calibration</a> to generate A, B first.
+</div>
+{% endif %}
+
+<!-- ── Calibration status ─────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">Calibration Coefficients</div>
+  {% if calibration %}
+  <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(155px,1fr));">
+    <div class="metric-card accent">
+      <div class="metric-label">A</div>
+      <div class="metric-value color-accent" id="disp-A">{{ "%.6f" | format(calibration.A) }}</div>
+      <div class="metric-unit">Knudsen weight</div>
+    </div>
+    <div class="metric-card indigo">
+      <div class="metric-label">B</div>
+      <div class="metric-value color-indigo" id="disp-B">{{ "%.6f" | format(calibration.B) }}</div>
+      <div class="metric-unit">Bulk weight</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">C</div>
+      <div class="metric-value" id="disp-C">1.000</div>
+      <div class="metric-unit">fixed (v1)</div>
+    </div>
+    <div class="metric-card green">
+      <div class="metric-label">R² (calibration)</div>
+      <div class="metric-value color-green">
+        {% if calibration.metrics.r2 is not none %}{{ "%.5f" | format(calibration.metrics.r2) }}{% else %}—{% endif %}
+      </div>
+      <div class="metric-unit">fit quality</div>
+    </div>
+  </div>
+  <div style="margin-top:1rem;">
+    <div class="alert alert-info" style="margin-bottom:0;">
+      ℹ These values come from the last calibration run.
+      <a href="/calibration" style="color:inherit;font-weight:600;margin-left:0.25rem;">Re-run calibration →</a>
+    </div>
+  </div>
+
+  <!-- Override A, B manually -->
+  <div class="divider"></div>
+  <div class="section-label">Override A, B (optional)</div>
+  <div class="form-grid" style="max-width:500px;">
+    <div class="form-group">
+      <label for="p-A">A</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-A" value="{{ calibration.A }}" step="any">
+        <span class="unit">—</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-B">B</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-B" value="{{ calibration.B }}" step="any">
+        <span class="unit">—</span>
+      </div>
+    </div>
+  </div>
+
+  {% else %}
+  <!-- No calibration: manual entry -->
+  <div class="alert alert-warning mb2">No calibration data. Enter A and B manually.</div>
+  <div class="form-grid" style="max-width:500px;">
+    <div class="form-group">
+      <label for="p-A">A</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-A" placeholder="e.g. 0.85" step="any">
+        <span class="unit">—</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-B">B</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-B" placeholder="e.g. 1.10" step="any">
+        <span class="unit">—</span>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+
+<!-- ── New condition ─────────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">New Operating Condition</div>
+  <div class="form-grid">
+    <div class="form-group">
+      <label for="p-T">Temperature</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-T" value="823" step="any">
+        <span class="unit">K</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-P">Pressure</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-P" value="1.0" step="any">
+        <span class="unit">atm</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-O2">O₂ Concentration</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-O2" value="21" step="any" min="0.01" max="99.9">
+        <span class="unit">%</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-a">Microhole Radius</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-a" value="5e-6" step="any">
+        <span class="unit">m</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-L">Diffusion Length</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-L" value="1e-4" step="any">
+        <span class="unit">m</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-M">Molecular Mass</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-M" value="32" step="any">
+        <span class="unit">g/mol</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-D0">Reference D₀</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-D0" value="0.181" step="any">
+        <span class="unit">cm²/s</span>
+      </div>
+    </div>
+    <div class="form-group">
+      <label for="p-alpha">Exponent α</label>
+      <div class="input-wrapper">
+        <input type="number" id="p-alpha" value="1.75" step="any">
+        <span class="unit">—</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Actions ───────────────────────────────────────────────────── -->
+<div class="action-row">
+  <button class="btn btn-primary" id="p-btn" onclick="runPrediction()">▶ Predict Current</button>
+</div>
+
+<div id="p-error" class="hidden mt2"></div>
+
+<!-- ── Results ───────────────────────────────────────────────────── -->
+<div id="p-results" class="hidden mt3">
+
+  <!-- Main outputs -->
+  <div class="card">
+    <div class="card-title">Prediction Results</div>
+    <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(175px,1fr));">
+      <div class="metric-card accent" style="grid-column:span 1;">
+        <div class="metric-label">Corrected Current</div>
+        <div class="metric-value color-accent" id="pr-Icorr" style="font-size:1.3rem;">—</div>
+        <div class="metric-unit">A (using A, B)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Ideal Current</div>
+        <div class="metric-value" id="pr-Iideal">—</div>
+        <div class="metric-unit">A (no correction)</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">D_eff,corr</div>
+        <div class="metric-value" id="pr-Deff-corr">—</div>
+        <div class="metric-unit">m²/s</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">D_eff,ideal</div>
+        <div class="metric-value" id="pr-Deff-ideal">—</div>
+        <div class="metric-unit">m²/s</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Knudsen Dₖ</div>
+        <div class="metric-value" id="pr-Dk">—</div>
+        <div class="metric-unit">m²/s</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Bulk Dᵦ</div>
+        <div class="metric-value" id="pr-Db">—</div>
+        <div class="metric-unit">m²/s</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Comparison chart -->
+  <div class="card">
+    <div class="card-title">Current Comparison</div>
+    <div class="chart-wrap" style="height:260px;">
+      <canvas id="p-compare-chart"></canvas>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+let predChart = null;
+
+async function runPrediction() {
+  const btn = $('p-btn');
+  clearMsg('p-error');
+
+  const A = parseFloat($('p-A').value);
+  const B = parseFloat($('p-B').value);
+  if (!isFinite(A) || !isFinite(B)) {
+    showError('p-error', 'Please enter valid values for A and B.'); return;
+  }
+
+  const flds = ['T','P','O2','a','L','M','D0','alpha'];
+  const params = {};
+  for (const f of flds) {
+    const v = parseFloat($('p-' + f).value);
+    if (!isFinite(v)) { showError('p-error', `Parameter "${f}" is invalid.`); return; }
+    params[f] = v;
+  }
+
+  setLoading(btn, true);
+  try {
+    const resp = await API.post('/api/predict', { params, A, B, C: 1 });
+    if (resp.status !== 'ok') { showError('p-error', resp.message); return; }
+
+    const r = resp.result;
+    setText('pr-Icorr',    fmtSci(r.I_corr));
+    setText('pr-Iideal',   fmtSci(r.I_ideal));
+    setText('pr-Deff-corr', fmtSci(r.Deff_corr));
+    setText('pr-Deff-ideal', fmtSci(r.Deff_ideal));
+    setText('pr-Dk',       fmtSci(r.Dk));
+    setText('pr-Db',       fmtSci(r.Db));
+
+    // Comparison bar chart
+    if (predChart) predChart.destroy();
+    predChart = new Chart($('p-compare-chart'), {
+      type: 'bar',
+      data: {
+        labels: ['I_ideal', 'I_corr (calibrated)'],
+        datasets: [{
+          data: [r.I_ideal, r.I_corr],
+          backgroundColor: ['rgba(248,113,113,0.6)', 'rgba(34,211,238,0.6)'],
+          borderColor: ['#f87171', '#22d3ee'],
+          borderWidth: 1,
+          borderRadius: 6,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend: { display: false } },
+        scales: {
+          y: {
+            title: { display: true, text: 'Current (A)' },
+            beginAtZero: false,
+          }
+        }
+      }
+    });
+
+    showEl('p-results');
+  } catch (e) {
+    showError('p-error', e.message);
+  }
+  setLoading(btn, false);
+}
+</script>
+{% endblock %}

@@ -1,0 +1,298 @@
+{% extends "base.html" %}
+{% block title %}Calculator{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">Physics Calculator</h1>
+  <p class="page-subtitle">Enter sensor parameters to compute ideal current. Optionally compare with an observed measurement.</p>
+</div>
+
+<!-- ── Sensor Parameters ─────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">Sensor &amp; Gas Parameters</div>
+  <div class="form-grid">
+
+    <div class="form-group">
+      <label for="c-T">Temperature</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-T" value="823" step="any" min="1">
+        <span class="unit">K</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="c-P">Pressure</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-P" value="1.0" step="any" min="0.001">
+        <span class="unit">atm</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="c-O2">O₂ Concentration</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-O2" value="21" step="any" min="0.01" max="99.9">
+        <span class="unit">%</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="c-a">Microhole Radius</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-a" value="5e-6" step="any" min="0">
+        <span class="unit">m</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="c-L">Diffusion Length</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-L" value="1e-4" step="any" min="0">
+        <span class="unit">m</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="c-M">Molecular Mass (O₂ = 32)</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-M" value="32" step="any" min="0">
+        <span class="unit">g/mol</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="c-D0">Reference Diffusion D₀</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-D0" value="0.181" step="any" min="0">
+        <span class="unit">cm²/s</span>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="c-alpha">Temperature Exponent α</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-alpha" value="1.75" step="any">
+        <span class="unit">—</span>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ── Observed Current (optional) ──────────────────────────────── -->
+<div class="card">
+  <div class="card-title">
+    Observed Sensor Current
+    <span class="card-title-note">(optional — enables error analysis)</span>
+  </div>
+  <div style="max-width:320px;">
+    <div class="form-group">
+      <label for="c-Iobs">Measured Current (magnitude)</label>
+      <div class="input-wrapper">
+        <input type="number" id="c-Iobs" placeholder="e.g. 1.2e-5" step="any" min="0">
+        <span class="unit">A</span>
+      </div>
+    </div>
+  </div>
+  <p class="text-dim mt1">Enter the magnitude (absolute value). The physics model produces positive values by convention.</p>
+</div>
+
+<!-- ── Actions ───────────────────────────────────────────────────── -->
+<div class="action-row">
+  <button class="btn btn-primary" id="c-calc-btn" onclick="runCalc()">▶ Calculate</button>
+  <button class="btn btn-secondary" onclick="resetCalc()">Reset Defaults</button>
+</div>
+
+<div id="c-error" class="hidden mt2"></div>
+
+<!-- ── Results ───────────────────────────────────────────────────── -->
+<div id="c-results" class="hidden mt3">
+
+  <!-- Diffusion coefficients -->
+  <div class="card">
+    <div class="card-title">Diffusion Coefficients</div>
+    <div class="metric-grid">
+      <div class="metric-card">
+        <div class="metric-label">Sensor Area S</div>
+        <div class="metric-value" id="r-S">—</div>
+        <div class="metric-unit">m²</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Knudsen Dₖ</div>
+        <div class="metric-value" id="r-Dk">—</div>
+        <div class="metric-unit">m²/s</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Bulk ref D_b1</div>
+        <div class="metric-value" id="r-Db1">—</div>
+        <div class="metric-unit">m²/s — at 1 atm</div>
+      </div>
+      <div class="metric-card">
+        <div class="metric-label">Bulk Dᵦ</div>
+        <div class="metric-value" id="r-Db">—</div>
+        <div class="metric-unit">m²/s — at input P</div>
+      </div>
+      <div class="metric-card accent">
+        <div class="metric-label">Effective D_eff,ideal</div>
+        <div class="metric-value color-accent" id="r-Deff">—</div>
+        <div class="metric-unit">m²/s</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Current comparison -->
+  <div class="card">
+    <div class="card-title">Current &amp; Comparison</div>
+    <div class="metric-grid" id="r-curr-grid">
+      <div class="metric-card accent">
+        <div class="metric-label">Ideal Current</div>
+        <div class="metric-value color-accent" id="r-Iideal">—</div>
+        <div class="metric-unit">A</div>
+      </div>
+      <!-- shown only when I_obs is provided -->
+      <div class="metric-card hidden" id="mc-Iobs">
+        <div class="metric-label">Observed Current</div>
+        <div class="metric-value" id="r-Iobs">—</div>
+        <div class="metric-unit">A</div>
+      </div>
+      <div class="metric-card hidden" id="mc-err">
+        <div class="metric-label">Error (ideal − obs)</div>
+        <div class="metric-value" id="r-err">—</div>
+        <div class="metric-unit">A</div>
+      </div>
+      <div class="metric-card hidden" id="mc-pct">
+        <div class="metric-label">Error %</div>
+        <div class="metric-value" id="r-pct">—</div>
+        <div class="metric-unit">|ideal − obs| / obs</div>
+      </div>
+    </div>
+
+    <!-- Observed Deff block -->
+    <div id="obs-deff-block" class="hidden">
+      <div class="divider"></div>
+      <div class="section-label">Observed Effective Diffusion (back-calculated from I_obs)</div>
+      <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));">
+        <div class="metric-card indigo">
+          <div class="metric-label">D_eff,obs</div>
+          <div class="metric-value color-indigo" id="r-Deff-obs">—</div>
+          <div class="metric-unit">m²/s</div>
+        </div>
+        <div class="metric-card">
+          <div class="metric-label">1 / D_eff,obs</div>
+          <div class="metric-value" id="r-invDeff-obs">—</div>
+          <div class="metric-unit">s/m²</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reciprocal table -->
+  <div class="card">
+    <div class="card-title">Reciprocal Quantities <span class="card-title-note">(used in calibration regression)</span></div>
+    <div class="table-wrapper">
+      <table>
+        <thead>
+          <tr>
+            <th>Quantity</th>
+            <th>Symbol</th>
+            <th>Value (s/m²)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>1 / Knudsen diffusion</td>
+            <td>X₁ = 1/Dₖ</td>
+            <td id="r-invDk">—</td>
+          </tr>
+          <tr>
+            <td>1 / Bulk diffusion</td>
+            <td>X₂ = 1/Dᵦ</td>
+            <td id="r-invDb">—</td>
+          </tr>
+          <tr>
+            <td>1 / Ideal effective</td>
+            <td>1/D_eff,ideal</td>
+            <td id="r-invDeff">—</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /#c-results -->
+{% endblock %}
+
+{% block scripts %}
+<script>
+function resetCalc() {
+  const D = DEFAULTS;
+  $('c-T').value = D.T; $('c-P').value = D.P; $('c-O2').value = D.O2;
+  $('c-a').value = D.a; $('c-L').value = D.L; $('c-M').value = D.M;
+  $('c-D0').value = D.D0; $('c-alpha').value = D.alpha;
+  $('c-Iobs').value = '';
+  hideEl('c-results'); clearMsg('c-error');
+}
+
+async function runCalc() {
+  const btn = $('c-calc-btn');
+  clearMsg('c-error');
+
+  // Collect params
+  const fields = ['T','P','O2','a','L','M','D0','alpha'];
+  const params = {};
+  for (const f of fields) {
+    const v = $('c-' + f).value.trim();
+    if (!v) { showError('c-error', `Please fill in "${f}".`); return; }
+    params[f] = parseFloat(v);
+  }
+  const Iobs = $('c-Iobs').value.trim();
+  if (Iobs !== '') params.I_obs = parseFloat(Iobs);
+
+  setLoading(btn, true);
+  try {
+    const resp = await API.post('/api/calculate', params);
+    if (resp.status !== 'ok') { showError('c-error', resp.message); return; }
+
+    const r = resp.result;
+    // Diffusion
+    setText('r-S',    fmtSci(r.S));
+    setText('r-Dk',   fmtSci(r.Dk));
+    setText('r-Db1',  fmtSci(r.Db1));
+    setText('r-Db',   fmtSci(r.Db));
+    setText('r-Deff', fmtSci(r.Deff_ideal));
+    // Ideal current
+    setText('r-Iideal', fmtSci(r.I_ideal));
+    // Reciprocals
+    setText('r-invDk',  fmtSci(r.inv_Dk));
+    setText('r-invDb',  fmtSci(r.inv_Db));
+    setText('r-invDeff', fmtSci(1.0 / r.Deff_ideal));
+
+    // Optional observed section
+    const hasObs = (r.I_obs !== undefined && r.I_obs !== null);
+    ['mc-Iobs','mc-err','mc-pct'].forEach(id => hasObs ? showEl(id) : hideEl(id));
+    hasObs ? showEl('obs-deff-block') : hideEl('obs-deff-block');
+
+    if (hasObs) {
+      setText('r-Iobs', fmtSci(r.I_obs));
+      setText('r-err',  fmtSci(r.error));
+
+      const pctEl = $('r-pct');
+      pctEl.textContent = fmtPct(r.pct_error);
+      pctEl.className = 'metric-value ' + errClass(r.pct_error);
+
+      const mcPct = $('mc-pct');
+      mcPct.className = 'metric-card ' +
+        (r.pct_error < 5 ? 'green' : r.pct_error < 15 ? 'yellow' : 'red');
+
+      setText('r-Deff-obs',    fmtSci(r.Deff_obs));
+      setText('r-invDeff-obs', fmtSci(r.inv_Deff_obs));
+    }
+
+    showEl('c-results');
+  } catch (e) {
+    showError('c-error', e.message);
+  }
+  setLoading(btn, false);
+}
+</script>
+{% endblock %}

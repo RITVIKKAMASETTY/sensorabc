@@ -1,0 +1,286 @@
+{% extends "base.html" %}
+{% block title %}Analysis{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <h1 class="page-title">A/B/C Analysis</h1>
+  <p class="page-subtitle">Visualise calibration quality and correction factor performance across experiments.</p>
+</div>
+
+{% if not calibration %}
+<div class="alert alert-warning">
+  ⚠ No calibration data found. Go to the <a href="/calibration" style="color:inherit;font-weight:600;">Calibration</a> page and run a calibration first.
+</div>
+{% else %}
+
+<!-- ── Coefficients summary ──────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">Active Calibration</div>
+  <div class="metric-grid">
+    <div class="metric-card accent">
+      <div class="metric-label">A</div>
+      <div class="metric-value color-accent">{{ "%.6f" | format(calibration.A) }}</div>
+      <div class="metric-unit">Knudsen weight</div>
+    </div>
+    <div class="metric-card indigo">
+      <div class="metric-label">B</div>
+      <div class="metric-value color-indigo">{{ "%.6f" | format(calibration.B) }}</div>
+      <div class="metric-unit">Bulk weight</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">C</div>
+      <div class="metric-value">1.000</div>
+      <div class="metric-unit">fixed (v1)</div>
+    </div>
+    <div class="metric-card green">
+      <div class="metric-label">R²</div>
+      <div class="metric-value color-green">
+        {% if calibration.metrics.r2 is not none %}
+          {{ "%.5f" | format(calibration.metrics.r2) }}
+        {% else %}—{% endif %}
+      </div>
+      <div class="metric-unit">goodness of fit</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">RMSE</div>
+      <div class="metric-value">{{ "%.3e" | format(calibration.metrics.rmse) }}</div>
+      <div class="metric-unit">A</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">MAE</div>
+      <div class="metric-value">{{ "%.3e" | format(calibration.metrics.mae) }}</div>
+      <div class="metric-unit">A</div>
+    </div>
+    <div class="metric-card">
+      <div class="metric-label">Experiments</div>
+      <div class="metric-value">{{ calibration.experiments | length }}</div>
+      <div class="metric-unit">data points used</div>
+    </div>
+  </div>
+</div>
+
+<!-- ── Charts ───────────────────────────────────────────────────── -->
+<div class="chart-grid-2">
+  <!-- Scatter: predicted vs observed -->
+  <div class="card">
+    <div class="card-title">Corrected vs Observed Current</div>
+    <div class="chart-wrap">
+      <canvas id="scatter-chart"></canvas>
+    </div>
+  </div>
+
+  <!-- Bar: % errors -->
+  <div class="card">
+    <div class="card-title">Error by Experiment</div>
+    <div class="chart-wrap">
+      <canvas id="error-chart"></canvas>
+    </div>
+  </div>
+</div>
+
+<!-- Current comparison lines chart -->
+<div class="card">
+  <div class="card-title">Current Comparison — All Experiments</div>
+  <div class="chart-wrap" style="height:280px;">
+    <canvas id="compare-chart"></canvas>
+  </div>
+</div>
+
+<!-- ── Detailed table ────────────────────────────────────────────── -->
+<div class="card">
+  <div class="card-title">Experiment Detail</div>
+  <div class="table-wrapper">
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>T (K)</th>
+          <th>P (atm)</th>
+          <th>O₂ (%)</th>
+          <th>I_obs (A)</th>
+          <th>I_ideal (A)</th>
+          <th>I_corr (A)</th>
+          <th>D_eff,ideal</th>
+          <th>D_eff,obs</th>
+          <th>D_eff,corr</th>
+          <th>Ideal err %</th>
+          <th>Corr err %</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for e in calibration.experiments %}
+        {% set pct_i = e.pct_error_ideal %}
+        {% set pct_c = e.pct_error_corr %}
+        <tr>
+          <td>{{ e.exp_index }}</td>
+          <td>{{ e.T }}</td>
+          <td>{{ e.P }}</td>
+          <td>{{ e.O2 }}</td>
+          <td>{{ "%.3e" | format(e.I_obs) }}</td>
+          <td>{{ "%.3e" | format(e.I_ideal) }}</td>
+          <td>{{ "%.3e" | format(e.I_corr) }}</td>
+          <td>{{ "%.3e" | format(e.Deff_ideal) }}</td>
+          <td>{{ "%.3e" | format(e.Deff_obs) if e.Deff_obs else "—" }}</td>
+          <td>{{ "%.3e" | format(e.Deff_corr) if e.Deff_corr else "—" }}</td>
+          <td>
+            {% if pct_i is not none %}
+              <span class="badge {% if pct_i < 5 %}badge-green{% elif pct_i < 15 %}badge-yellow{% else %}badge-red{% endif %}">
+                {{ "%.2f" | format(pct_i) }} %
+              </span>
+            {% else %}—{% endif %}
+          </td>
+          <td>
+            {% if pct_c is not none %}
+              <span class="badge {% if pct_c < 5 %}badge-green{% elif pct_c < 15 %}badge-yellow{% else %}badge-red{% endif %}">
+                {{ "%.2f" | format(pct_c) }} %
+              </span>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if calibration %}
+<script>
+const CAL = {{ calibration | tojson }};
+const exps = CAL.experiments;
+
+// ── Scatter: I_corr vs I_obs ───────────────────────────────────────
+(function() {
+  const Iobs  = exps.map(e => e.I_obs);
+  const Icorr = exps.map(e => e.I_corr);
+  const allVals = [...Iobs, ...Icorr].filter(v => v != null);
+  const mn = Math.min(...allVals), mx = Math.max(...allVals);
+
+  new Chart($('scatter-chart'), {
+    type: 'scatter',
+    data: {
+      datasets: [
+        {
+          label: 'Experiments',
+          data: exps.map(e => ({ x: e.I_obs, y: e.I_corr,
+            label: `Exp ${e.exp_index} (O₂=${e.O2}%)` })),
+          backgroundColor: '#22d3ee',
+          pointRadius: 6,
+          pointHoverRadius: 9,
+        },
+        {
+          label: 'Perfect fit',
+          data: [{ x: mn, y: mn }, { x: mx, y: mx }],
+          type: 'line',
+          borderColor: 'rgba(255,255,255,0.15)',
+          borderDash: [6, 4],
+          pointRadius: 0,
+          fill: false,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: ctx => {
+              const d = ctx.raw;
+              return d.label
+                ? `${d.label}  →  obs: ${d.x.toExponential(3)}, corr: ${d.y.toExponential(3)}`
+                : `(${ctx.parsed.x.toExponential(3)}, ${ctx.parsed.y.toExponential(3)})`;
+            }
+          }
+        }
+      },
+      scales: {
+        x: { title: { display: true, text: 'I_obs (A)' } },
+        y: { title: { display: true, text: 'I_corr (A)' } }
+      }
+    }
+  });
+})();
+
+// ── Bar: % errors ──────────────────────────────────────────────────
+(function() {
+  const labels = exps.map(e => `Exp ${e.exp_index}\n(O₂=${e.O2}%)`);
+  new Chart($('error-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'Ideal error %',
+          data: exps.map(e => e.pct_error_ideal),
+          backgroundColor: 'rgba(248,113,113,0.55)',
+          borderColor: 'rgba(248,113,113,0.9)',
+          borderWidth: 1,
+          borderRadius: 4,
+        },
+        {
+          label: 'Corrected error %',
+          data: exps.map(e => e.pct_error_corr),
+          backgroundColor: 'rgba(52,211,153,0.55)',
+          borderColor: 'rgba(52,211,153,0.9)',
+          borderWidth: 1,
+          borderRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top' } },
+      scales: {
+        y: { title: { display: true, text: 'Error (%)' }, beginAtZero: true }
+      }
+    }
+  });
+})();
+
+// ── Line: compare I_obs, I_ideal, I_corr ──────────────────────────
+(function() {
+  const labels = exps.map(e => `Exp ${e.exp_index} (O₂=${e.O2}%)`);
+  new Chart($('compare-chart'), {
+    type: 'line',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'I_obs',
+          data: exps.map(e => e.I_obs),
+          borderColor: '#8fa3bf',
+          backgroundColor: 'rgba(143,163,191,0.08)',
+          pointRadius: 5, tension: 0.3,
+        },
+        {
+          label: 'I_ideal',
+          data: exps.map(e => e.I_ideal),
+          borderColor: '#f87171',
+          backgroundColor: 'rgba(248,113,113,0.08)',
+          pointRadius: 5, tension: 0.3,
+          borderDash: [5, 3],
+        },
+        {
+          label: 'I_corr',
+          data: exps.map(e => e.I_corr),
+          borderColor: '#34d399',
+          backgroundColor: 'rgba(52,211,153,0.08)',
+          pointRadius: 5, tension: 0.3,
+        },
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'top' } },
+      scales: {
+        y: { title: { display: true, text: 'Current (A)' } }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
+{% endblock %}
