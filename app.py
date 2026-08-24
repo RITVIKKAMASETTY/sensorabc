@@ -8,7 +8,8 @@ import math
 
 from flask import Flask, render_template, request, jsonify
 from physics import full_calculation, calculate_area, calculate_knudsen_diffusion, \
-    calculate_bulk_diffusion, calculate_effective_diffusion_ideal, calculate_ideal_current
+    calculate_bulk_diffusion, calculate_effective_diffusion_ideal, calculate_ideal_current, \
+    compute_sensitivities
 from calibration import run_calibration, calculate_corrected_deff, calculate_corrected_current
 
 app = Flask(__name__)
@@ -95,9 +96,11 @@ def prediction_page():
 @app.route('/api/calculate', methods=['POST'])
 def api_calculate():
     try:
-        data   = request.get_json(force=True)
-        result = full_calculation(data)
-        return jsonify({'status': 'ok', 'result': _clean(result)})
+        data         = request.get_json(force=True)
+        result       = full_calculation(data)
+        sensitivities = compute_sensitivities(data, base_result=result)
+        return jsonify({'status': 'ok', 'result': _clean(result),
+                        'sensitivities': sensitivities})
     except Exception as exc:
         return jsonify({'status': 'error', 'message': str(exc)}), 400
 

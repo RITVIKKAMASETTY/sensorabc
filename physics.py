@@ -158,3 +158,42 @@ def full_calculation(params: dict) -> dict:
         })
 
     return result
+
+
+# ─── Sensitivity analysis ─────────────────────────────────────────────────────
+
+def compute_sensitivities(params: dict, base_result: dict | None = None) -> dict:
+    """
+    Numerical elasticity: % change in I_ideal for a +1% change in each variable.
+
+    Returns dict mapping variable name → elasticity (%).
+    Positive = increasing that variable increases current.
+    Negative = increasing that variable decreases current.
+    """
+    if base_result is None:
+        base_result = full_calculation(params)
+    I_base = base_result['I_ideal']
+
+    variables = ['T', 'P', 'O2', 'a', 'L']
+    labels = {
+        'T':   'Temperature',
+        'P':   'Pressure',
+        'O2':  'O₂ Concentration',
+        'a':   'Microhole Radius',
+        'L':   'Diffusion Length',
+    }
+    result = {}
+    for var in variables:
+        try:
+            perturbed = dict(params)
+            perturbed[var] = float(params[var]) * 1.01     # +1 % perturbation
+            I_new = full_calculation(perturbed)['I_ideal']
+            elasticity = (I_new - I_base) / abs(I_base) * 100.0
+            result[var] = {
+                'label':      labels[var],
+                'elasticity': round(elasticity, 4),
+                'direction':  'increases' if elasticity > 0 else 'decreases',
+            }
+        except Exception:
+            result[var] = {'label': labels[var], 'elasticity': None, 'direction': None}
+    return result
