@@ -1,278 +1,314 @@
 {% extends "base.html" %}
 {% block title %}Sensitivity{% endblock %}
 
+{% block head %}
+<style>
+.main-content { padding: 0; max-width: 100%; }
+
+/* Param selector chips */
+.param-chips { display: flex; gap: 0.45rem; flex-wrap: wrap; }
+.pchip {
+  padding: 0.35rem 0.85rem; border-radius: 100px;
+  font-size: 0.75rem; font-weight: 600; font-family: var(--font);
+  cursor: pointer; border: 1px solid var(--border);
+  background: var(--card); color: var(--text-muted);
+  transition: all 0.15s;
+}
+.pchip:hover { border-color: var(--accent); color: var(--accent); }
+.pchip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+.range-row { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 0.55rem; }
+
+/* No-cal info */
+.info-strip {
+  background: var(--accent-soft); border: 1px solid rgba(0,212,255,0.2);
+  border-radius: 7px; padding: 0.6rem 0.85rem;
+  font-size: 0.77rem; color: var(--accent); line-height: 1.5;
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="page-header">
-  <h1 class="page-title">Sensitivity Analysis</h1>
-  <p class="page-subtitle">Vary one parameter across a range and see how the predicted current responds.</p>
-</div>
+<div class="split">
 
-<!-- ── Base parameters ──────────────────────────────────────────── -->
-<div class="card">
-  <div class="card-title">Base Parameters <span class="card-title-note">(fixed while one parameter varies)</span></div>
-  <div class="form-grid">
-    <div class="form-group">
-      <label for="s-T">Temperature</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-T" value="823" step="any">
-        <span class="unit">K</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-P">Pressure</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-P" value="1.0" step="any">
-        <span class="unit">atm</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-O2">O₂ Concentration</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-O2" value="21" step="any" min="0.01" max="99.9">
-        <span class="unit">%</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-a">Microhole Radius</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-a" value="5e-6" step="any">
-        <span class="unit">m</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-L">Diffusion Length</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-L" value="1e-4" step="any">
-        <span class="unit">m</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-M">Molecular Mass</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-M" value="32" step="any">
-        <span class="unit">g/mol</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-D0">Reference D₀</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-D0" value="0.181" step="any">
-        <span class="unit">cm²/s</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-alpha">Exponent α</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-alpha" value="1.75" step="any">
-        <span class="unit">—</span>
-      </div>
-    </div>
-  </div>
-</div>
+  <!-- ══ LEFT ══════════════════════════════════════════════════ -->
+  <div class="split-left">
+    <div class="split-left-body">
 
-<!-- ── Sweep controls ────────────────────────────────────────────── -->
-<div class="card">
-  <div class="card-title">Sweep Settings</div>
-  <div class="form-grid-wide">
-    <div class="form-group">
-      <label for="s-param">Parameter to vary</label>
-      <select id="s-param" onchange="updatePlaceholders()">
-        <option value="T">Temperature (K)</option>
-        <option value="P">Pressure (atm)</option>
-        <option value="O2">O₂ Concentration (%)</option>
-        <option value="a">Microhole Radius (m)</option>
-        <option value="L">Diffusion Length (m)</option>
-      </select>
+      <!-- Vary which parameter -->
+      <div>
+        <div class="sec-hd">Vary this parameter</div>
+        <div class="param-chips" id="param-chips">
+          <button class="pchip active" data-p="T"   onclick="selectParam('T')">Temperature</button>
+          <button class="pchip"        data-p="P"   onclick="selectParam('P')">Pressure</button>
+          <button class="pchip"        data-p="O2"  onclick="selectParam('O2')">O₂ %</button>
+          <button class="pchip"        data-p="a"   onclick="selectParam('a')">Radius</button>
+          <button class="pchip"        data-p="L"   onclick="selectParam('L')">Length</button>
+        </div>
+      </div>
+
+      <!-- Range -->
+      <div>
+        <div class="sec-hd">Sweep Range <span id="rng-unit-lbl" style="text-transform:none;letter-spacing:0;color:var(--text-dim);">(K)</span></div>
+        <div class="range-row">
+          <div class="cfield">
+            <label for="s-min">From</label>
+            <div class="irow"><input type="number" id="s-min" value="600" step="any"></div>
+          </div>
+          <div class="cfield">
+            <label for="s-max">To</label>
+            <div class="irow"><input type="number" id="s-max" value="1200" step="any"></div>
+          </div>
+          <div class="cfield">
+            <label for="s-steps">Points</label>
+            <div class="irow"><input type="number" id="s-steps" value="80" step="1" min="5" max="500"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Base parameters (fixed) -->
+      <div>
+        <div class="sec-hd">Base parameters (all others fixed here)</div>
+        <div class="geo-grid">
+          <div class="cfield">
+            <label for="s-T">Temperature</label>
+            <div class="irow"><input type="number" id="s-T" value="823" step="any"><span class="utag">K</span></div>
+          </div>
+          <div class="cfield">
+            <label for="s-P">Pressure</label>
+            <div class="irow"><input type="number" id="s-P" value="1.0" step="any"><span class="utag">atm</span></div>
+          </div>
+          <div class="cfield">
+            <label for="s-O2">O₂ %</label>
+            <div class="irow"><input type="number" id="s-O2" value="21" step="any"><span class="utag">%</span></div>
+          </div>
+          <div class="cfield">
+            <label for="s-a">Radius</label>
+            <div class="irow"><input type="number" id="s-a" value="5e-6" step="any"><span class="utag">m</span></div>
+          </div>
+          <div class="cfield">
+            <label for="s-L">Length</label>
+            <div class="irow"><input type="number" id="s-L" value="1e-4" step="any"><span class="utag">m</span></div>
+          </div>
+          <div class="cfield">
+            <label for="s-M">Mol. Mass</label>
+            <div class="irow"><input type="number" id="s-M" value="32" step="any"><span class="utag">g/mol</span></div>
+          </div>
+          <div class="cfield" style="grid-column:span 2;">
+            <label for="s-D0">D₀ / α</label>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.4rem;">
+              <div class="irow"><input type="number" id="s-D0" value="0.181" step="any"><span class="utag">cm²/s</span></div>
+              <div class="irow"><input type="number" id="s-alpha" value="1.75" step="any"><span class="utag">α</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Calibration overlay -->
+      {% if calibration %}
+      <label class="check-row">
+        <input type="checkbox" id="s-use-cal">
+        Also overlay I_corrected
+        (A = <strong style="color:var(--accent);">{{ "%.4f"|format(calibration.A) }}</strong>,
+         B = <strong style="color:var(--purple);">{{ "%.4f"|format(calibration.B) }}</strong>)
+      </label>
+      {% else %}
+      <div class="info-strip">
+        ℹ Run <a href="/calibration" style="color:inherit;font-weight:700;">Calibration</a> first
+        to overlay the corrected current on this chart.
+      </div>
+      {% endif %}
+
+    </div><!-- /.split-left-body -->
+
+    <div id="s-err" style="padding:0 1.1rem 0.5rem;"></div>
+
+    <div class="split-left-foot">
+      <button class="run-btn" id="s-btn" onclick="runSweep()">▶ Plot</button>
     </div>
-    <div class="form-group">
-      <label for="s-min">Minimum value</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-min" value="600" step="any">
-        <span class="unit" id="s-unit-label">K</span>
+  </div><!-- /.split-left -->
+
+  <!-- ══ RIGHT ══════════════════════════════════════════════════ -->
+  <div class="split-right">
+
+    <div class="empty-state" id="s-empty">
+      <div class="ico">📈</div>
+      <p>Choose a parameter, set a range, and click <b>Plot</b></p>
+      <span class="text-dim">The chart fills this area</span>
+    </div>
+
+    <!-- Chart fills the right panel completely -->
+    <div class="results-body hidden" id="s-results">
+      <div class="rcard" style="flex:1;">
+        <div class="rcard-hd" id="s-chart-title">Sensitivity</div>
+        <div class="rcard-body" style="padding:0.75rem;">
+          <canvas id="s-chart"></canvas>
+        </div>
       </div>
     </div>
-    <div class="form-group">
-      <label for="s-max">Maximum value</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-max" value="1200" step="any">
-        <span class="unit" id="s-unit-label2">K</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="s-steps">Number of steps</label>
-      <div class="input-wrapper">
-        <input type="number" id="s-steps" value="80" step="1" min="5" max="500">
-        <span class="unit">pts</span>
-      </div>
-    </div>
-  </div>
 
-  {% if calibration %}
-  <div class="divider"></div>
-  <div style="display:flex;align-items:center;gap:0.75rem;">
-    <input type="checkbox" id="s-use-cal" style="width:15px;height:15px;cursor:pointer;">
-    <label for="s-use-cal" style="cursor:pointer;font-size:0.85rem;color:var(--text-muted);">
-      Also plot corrected current using calibrated A = <strong style="color:var(--accent);">{{ "%.5f" | format(calibration.A) }}</strong>,
-      B = <strong style="color:var(--indigo);">{{ "%.5f" | format(calibration.B) }}</strong>
-    </label>
-  </div>
-  {% else %}
-  <div class="alert alert-info mt2" style="margin-bottom:0;">
-    ℹ Run a <a href="/calibration" style="color:inherit;font-weight:600;">Calibration</a> to also plot the corrected current.
-  </div>
-  {% endif %}
-</div>
+  </div><!-- /.split-right -->
 
-<!-- ── Actions ───────────────────────────────────────────────────── -->
-<div class="action-row">
-  <button class="btn btn-primary" id="s-btn" onclick="runSweep()">▶ Plot Sensitivity</button>
-</div>
-
-<div id="s-error" class="hidden mt2"></div>
-
-<!-- ── Chart ─────────────────────────────────────────────────────── -->
-<div id="s-chart-card" class="card hidden mt3">
-  <div class="card-title" id="s-chart-title">Sensitivity</div>
-  <div class="chart-wrap" style="height:360px;">
-    <canvas id="s-chart"></canvas>
-  </div>
-</div>
-
+</div><!-- /.split -->
 {% endblock %}
 
 {% block scripts %}
 <script>
 {% if calibration %}
-const S_CAL = { A: {{ calibration.A }}, B: {{ calibration.B }}, C: 1 };
+const S_CAL = { A: {{ calibration.A }}, B: {{ calibration.B }} };
 {% else %}
 const S_CAL = null;
 {% endif %}
 
-let sensitivityChart = null;
+let sweepChart = null;
+let curParam   = 'T';
 
-const PARAM_INFO = {
-  T:     { label: 'Temperature', unit: 'K',   defMin: 600,  defMax: 1200 },
-  P:     { label: 'Pressure',    unit: 'atm', defMin: 0.5,  defMax: 5    },
-  O2:    { label: 'O₂ %',        unit: '%',   defMin: 5,    defMax: 95   },
-  a:     { label: 'Radius',      unit: 'm',   defMin: 1e-6, defMax: 50e-6 },
-  L:     { label: 'Length',      unit: 'm',   defMin: 1e-5, defMax: 1e-3  },
+const PINFO = {
+  T:  { label:'Temperature', unit:'K',   defMin:600,   defMax:1200  },
+  P:  { label:'Pressure',    unit:'atm', defMin:0.5,   defMax:5     },
+  O2: { label:'O₂ %',        unit:'%',   defMin:5,     defMax:95    },
+  a:  { label:'Radius',      unit:'m',   defMin:1e-6,  defMax:50e-6 },
+  L:  { label:'Length',      unit:'m',   defMin:1e-5,  defMax:1e-3  },
 };
 
-function updatePlaceholders() {
-  const p    = $('s-param').value;
-  const info = PARAM_INFO[p];
-  if (!info) return;
-  $('s-unit-label').textContent  = info.unit;
-  $('s-unit-label2').textContent = info.unit;
-  $('s-min').value = info.defMin;
-  $('s-max').value = info.defMax;
+function selectParam(p) {
+  curParam = p;
+  // Update chips
+  document.querySelectorAll('.pchip').forEach(c => {
+    c.classList.toggle('active', c.dataset.p === p);
+  });
+  // Update range defaults & unit label
+  const info = PINFO[p];
+  document.getElementById('s-min').value   = info.defMin;
+  document.getElementById('s-max').value   = info.defMax;
+  document.getElementById('rng-unit-lbl').textContent = '(' + info.unit + ')';
 }
 
-function collectBaseParams() {
+function getBase() {
   const flds = ['T','P','O2','a','L','M','D0','alpha'];
   const p = {};
   for (const f of flds) {
-    const v = parseFloat($('s-' + f).value);
-    if (!isFinite(v)) throw new Error(`Base parameter "${f}" is invalid.`);
+    const v = parseFloat(document.getElementById('s-' + f).value);
+    if (!isFinite(v)) throw new Error(`"${f}" is not a valid number.`);
     p[f] = v;
   }
   return p;
 }
 
 async function runSweep() {
-  const btn = $('s-btn');
-  clearMsg('s-error');
+  const btn = document.getElementById('s-btn');
+  document.getElementById('s-err').innerHTML = '';
 
   let base;
-  try { base = collectBaseParams(); }
-  catch (e) { showError('s-error', e.message); return; }
-
-  const param  = $('s-param').value;
-  const pMin   = parseFloat($('s-min').value);
-  const pMax   = parseFloat($('s-max').value);
-  const steps  = parseInt($('s-steps').value);
-  const useCal = $('s-use-cal')?.checked && S_CAL != null;
-
-  if (!isFinite(pMin) || !isFinite(pMax) || pMin >= pMax) {
-    showError('s-error', 'Please enter a valid min < max range.'); return;
+  try { base = getBase(); } catch(e) {
+    document.getElementById('s-err').innerHTML = `<div class="err-bar">⚠ ${e.message}</div>`;
+    return;
   }
 
-  setLoading(btn, true);
+  const pMin   = parseFloat(document.getElementById('s-min').value);
+  const pMax   = parseFloat(document.getElementById('s-max').value);
+  const steps  = parseInt(document.getElementById('s-steps').value);
+  const calEl  = document.getElementById('s-use-cal');
+  const useCal = (calEl && calEl.checked) && S_CAL !== null;
+
+  if (!isFinite(pMin) || !isFinite(pMax) || pMin >= pMax) {
+    document.getElementById('s-err').innerHTML = '<div class="err-bar">⚠ Min must be less than Max.</div>';
+    return;
+  }
+
+  btn._orig = btn.innerHTML;
+  btn.innerHTML = '<span class="bsp"></span> Plotting…';
+  btn.disabled  = true;
+
   try {
     const body = {
       base_params: base,
-      param, min: pMin, max: pMax, steps,
+      param: curParam,
+      min: pMin, max: pMax, steps,
       use_calibration: useCal,
-      ...(useCal ? { A: S_CAL.A, B: S_CAL.B } : {}),
+      ...(useCal ? { A: S_CAL.A, B: S_CAL.B } : {})
     };
-    const resp = await API.post('/api/sensitivity', body);
-    if (resp.status !== 'ok') { showError('s-error', resp.message); return; }
 
-    const data = resp.data;
-    const info = PARAM_INFO[param];
-    const xs   = data.map(d => d.x);
+    const resp = await fetch('/api/sensitivity', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify(body)
+    });
+    const data = await resp.json();
+    if (data.status !== 'ok') {
+      document.getElementById('s-err').innerHTML = `<div class="err-bar">⚠ ${data.message}</div>`;
+      return;
+    }
 
-    // Format x labels
-    const xLabels = xs.map(v => {
-      const abs = Math.abs(v);
+    const pts   = data.data;
+    const info  = PINFO[curParam];
+
+    // x-axis labels
+    const xLabels = pts.map(d => {
+      const v = d.x, abs = Math.abs(v);
       return (abs < 1e-2 || abs > 1e4) ? v.toExponential(2) : parseFloat(v.toPrecision(4)).toString();
     });
 
     const datasets = [{
       label: 'I_ideal',
-      data: data.map(d => d.I_ideal),
-      borderColor: '#22d3ee',
-      backgroundColor: 'rgba(34,211,238,0.06)',
-      fill: true,
-      tension: 0.4,
-      pointRadius: 0,
-      borderWidth: 2,
+      data:  pts.map(d => d.I_ideal),
+      borderColor: '#00d4ff',
+      backgroundColor: 'rgba(0,212,255,0.05)',
+      fill: true, tension: 0.35,
+      pointRadius: 0, borderWidth: 2.5,
     }];
 
     if (useCal) {
       datasets.push({
-        label: 'I_corr (calibrated)',
-        data: data.map(d => d.I_corr),
-        borderColor: '#34d399',
-        backgroundColor: 'rgba(52,211,153,0.06)',
-        fill: true,
-        tension: 0.4,
-        pointRadius: 0,
-        borderWidth: 2,
-        borderDash: [5, 3],
+        label: 'I_corrected (A,B)',
+        data:  pts.map(d => d.I_corr),
+        borderColor: '#00e5a0',
+        backgroundColor: 'rgba(0,229,160,0.05)',
+        fill: true, tension: 0.35,
+        pointRadius: 0, borderWidth: 2, borderDash: [5,3],
       });
     }
 
-    if (sensitivityChart) sensitivityChart.destroy();
+    const title = `I  vs  ${info.label} (${info.unit})`;
+    document.getElementById('s-chart-title').textContent = title;
 
-    const title = `Current vs ${info?.label || param} (${info?.unit || ''})`;
-    $('s-chart-title').textContent = title;
+    // ── CRITICAL FIX: show panel BEFORE creating chart ──
+    document.getElementById('s-empty').classList.add('hidden');
+    document.getElementById('s-results').classList.remove('hidden');
 
-    sensitivityChart = new Chart($('s-chart'), {
+    if (sweepChart) sweepChart.destroy();
+
+    sweepChart = new Chart(document.getElementById('s-chart'), {
       type: 'line',
       data: { labels: xLabels, datasets },
       options: {
-        responsive: true, maintainAspectRatio: false,
-        animation: { duration: 300 },
-        plugins: { legend: { position: 'top' } },
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: { duration: 250 },
+        plugins: {
+          legend: { position: 'top' },
+          tooltip: {
+            callbacks: {
+              label: ctx => `${ctx.dataset.label}: ${ctx.parsed.y.toExponential(3)} A`
+            }
+          }
+        },
         scales: {
           x: {
-            title: { display: true, text: `${info?.label || param} (${info?.unit || ''})` },
-            ticks: { maxTicksLimit: 10 }
+            title: { display: true, text: `${info.label} (${info.unit})` },
+            ticks: { maxTicksLimit: 12 }
           },
           y: { title: { display: true, text: 'Current (A)' } }
         }
       }
     });
 
-    showEl('s-chart-card');
-  } catch (e) {
-    showError('s-error', e.message);
+  } catch(e) {
+    document.getElementById('s-err').innerHTML = `<div class="err-bar">⚠ ${e.message}</div>`;
   }
-  setLoading(btn, false);
-}
 
-// Init
-updatePlaceholders();
+  btn.innerHTML = btn._orig;
+  btn.disabled  = false;
+}
 </script>
 {% endblock %}

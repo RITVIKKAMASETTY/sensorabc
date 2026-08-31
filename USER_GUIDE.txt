@@ -1,0 +1,604 @@
+================================================================================
+  SensorCalib — Complete User Guide
+  Electrochemical Oxygen Sensor Current Modelling & Calibration Tool
+================================================================================
+
+Last updated: August 2026
+App runs at:  http://localhost:5001  (after starting with Python)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 1 — WHAT IS THIS TOOL?
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+This is a scientific calculator for an electrochemical oxygen sensor.
+
+The sensor works like this:
+  → Oxygen molecules (O₂) diffuse through a tiny microhole in the sensor.
+  → As they pass through, they generate an electric current.
+  → The amount of current tells you how much oxygen is present.
+
+The problem:
+  → The "ideal" physics equations predict one value of current.
+  → The sensor you actually measure in the lab gives a different value.
+  → This tool helps you understand WHY they differ, and correct for it.
+
+This tool does 5 things:
+  1. CALCULATOR   — Calculates the ideal current from physics equations.
+  2. CALIBRATION  — Compares ideal vs real measurements. Finds correction
+                    factors A and B so the model matches your real data.
+  3. ANALYSIS     — Shows charts and tables of how well the correction worked.
+  4. SENSITIVITY  — Shows which variable (T, P, O₂%, radius, length) has
+                    the biggest effect on the current.
+  5. PREDICTION   — Uses your calibration to predict the current for any
+                    new set of conditions.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 2 — THE PHYSICS (EXPLAINED SIMPLY)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+The main equation for ideal sensor current is:
+
+  I = ( -4 × F × S × P × D_eff ) / ( R × T × L )  ×  ln( 1 - O₂/100 )
+
+Where each symbol means:
+
+  I      = Electric current produced by the sensor (Amperes)
+  F      = Faraday's constant = 96,485 C/mol  (FIXED — never changes)
+  S      = Cross-sectional area of the microhole = π × a²  (calculated)
+  P      = Pressure of the gas (you enter this in atm)
+  D_eff  = Effective diffusion coefficient — how easily O₂ moves (calculated)
+  R      = Gas constant = 8.314 J/mol·K  (FIXED — never changes)
+  T      = Temperature (you enter this in Kelvin)
+  L      = Length of the microhole (you enter this in meters)
+  O₂     = Oxygen concentration (you enter this as a percentage, e.g. 21%)
+
+
+What is D_eff? (Effective Diffusion Coefficient)
+-------------------------------------------------
+D_eff is a combination of two types of oxygen movement:
+
+  1. KNUDSEN DIFFUSION (Dₖ):
+     Oxygen molecules hit the walls of the microhole.
+     Formula:  Dₖ = (2/3) × a × sqrt( 8RT / πM )
+     → Depends on: radius (a), temperature (T), molecular mass (M)
+     → At small radius or low pressure → Knudsen dominates
+
+  2. BULK DIFFUSION (Dᵦ):
+     Oxygen molecules collide with other gas molecules (like N₂).
+     Formula:  Dᵦ = D₀ × (T/273)^α / P
+     → Depends on: temperature (T), pressure (P), reference value D₀
+     → At high pressure or large radius → Bulk dominates
+
+  D_eff combines both:
+     1/D_eff = 1/Dₖ + 1/Dᵦ
+     (They act in series, like two resistors in series)
+
+
+What are A, B, C? (Correction Factors)
+---------------------------------------
+The ideal equation is never perfect. Real sensors have:
+  → Wall roughness, gas slip effects, pore geometry differences
+
+So we correct it:
+  1/D_eff_corrected = A × (1/Dₖ)  +  B × (1/Dᵦ)
+
+  A = correction weight for the Knudsen term
+  B = correction weight for the Bulk diffusion term
+  C = 1 (fixed in this version — normalization factor)
+
+  • If A = B = 1 → no correction, same as ideal
+  • If A > 1 → Knudsen resistance is larger than ideal (sensor behaves
+                as if the hole is narrower than measured)
+  • If B > 1 → Bulk resistance is larger than ideal (more collisions
+                than the simple model predicts)
+
+
+Variables vs Constants
+-----------------------
+VARIABLES (you enter these — they change between experiments):
+  • T     Temperature          (Kelvin, e.g. 823 K = 550°C)
+  • P     Pressure             (atm, e.g. 1.0 = atmospheric pressure)
+  • O₂    Oxygen concentration (%, e.g. 21% = air)
+  • a     Microhole radius     (meters, e.g. 5×10⁻⁶ = 5 micrometers)
+  • L     Diffusion length     (meters, e.g. 1×10⁻⁴ = 0.1 mm)
+
+CONSTANTS (fixed — the same always):
+  • F = 96,485    Faraday's constant
+  • R = 8.314     Gas constant
+  • M = 32 g/mol  Molecular mass of O₂
+  • D₀ = 0.181 cm²/s  Reference diffusion coefficient (at 0°C, 1 atm)
+  • α = 1.75      Temperature scaling exponent for bulk diffusion
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 3 — PAGE 1: CALCULATOR
+  URL: http://localhost:5001
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PURPOSE:
+  Enter your 5 variables → instantly see the predicted current AND which
+  variable affects the answer the most.
+
+HOW TO USE:
+  1. On the LEFT panel, enter your 5 variables:
+       • Temperature  (e.g. 823 K)
+       • Pressure     (e.g. 1.0 atm)
+       • O₂ %         (e.g. 21 %)
+       • Microhole Radius  (e.g. 5e-6 m, which means 5 × 10⁻⁶ m)
+       • Diffusion Length  (e.g. 1e-4 m, which means 1 × 10⁻⁴ m)
+
+  2. Click "▶ Calculate" (or press Enter on your keyboard).
+
+  3. The RIGHT panel shows:
+       • The predicted current in Amperes (big number at the top)
+       • Intermediate values: Dₖ, Dᵦ, D_eff, S
+       • A ranked bar chart showing variable influence
+
+WHAT THE RESULTS MEAN:
+
+  Predicted Current (e.g. 1.2571e-4 A):
+    → This is the theoretically expected current from your sensor.
+    → Written in scientific notation:  1.2571e-4 = 0.00012571 Amperes
+
+  Intermediate Values:
+    → Knudsen Dₖ    How fast O₂ bounces off the walls (m²/s)
+    → Bulk Dᵦ       How fast O₂ moves between molecules (m²/s)
+    → D_eff         The combined effective diffusion (m²/s)
+                    (always smaller than both Dₖ and Dᵦ individually)
+    → Area S        The cross-section area of the microhole (m²)
+
+  Variable Influence Bars:
+    → Each bar answers: "If I increase this variable by 1%, how much
+      does the current change?"
+    → GREEN bar ↑ = increasing this variable INCREASES the current
+    → RED bar ↓   = increasing this variable DECREASES the current
+    → Longer bar  = bigger effect
+    → Ranked from most to least influential
+
+  Example interpretation:
+    Rank 1: Radius  +2.06% ↑   → Doubling the radius roughly doubles current
+    Rank 2: O₂ %   +1.13% ↑   → More oxygen → more current (makes sense!)
+    Rank 3: Length  -0.99% ↓   → Longer hole → harder to diffuse → less current
+    Rank 4: Temp    +0.69% ↑   → Hotter → faster diffusion → more current
+    Rank 5: Pressure +0.05% ↑  → Pressure nearly cancels (increases P in
+                                  numerator but decreases Dᵦ, nearly cancelling)
+
+TIP:
+  You can type numbers in scientific notation directly, e.g.:
+    5e-6 means 5 × 10⁻⁶
+    1e-4 means 1 × 10⁻⁴
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 4 — PAGE 2: CALIBRATION
+  URL: http://localhost:5001/calibration
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PURPOSE:
+  You have measured the actual current from your real sensor at several
+  conditions. This page finds the best A and B values so that the corrected
+  model matches your measurements.
+
+HOW TO USE:
+  STEP 1 — Fill in Geometry & Gas parameters (these are the same for
+            all your experiments):
+    • Radius  (a)   — the microhole radius in meters
+    • Length  (L)   — the hole length in meters
+    • Mol. Mass (M) — 32 for O₂ (oxygen)
+    • D₀            — reference diffusion, default 0.181 cm²/s
+    • α             — temperature exponent, default 1.75
+
+  STEP 2 — Fill in your experiments in the table (one row per experiment):
+    • T     — temperature during that measurement (Kelvin)
+    • P     — pressure during that measurement (atm)
+    • O₂    — oxygen concentration during that measurement (%)
+    • I_obs — the ACTUAL current your sensor measured (Amperes, magnitude)
+
+    Example row:  T=823, P=1.0, O₂=40%, I_obs=2.5e-5
+
+    NOTE: You need at least 2 rows. More rows = better calibration.
+
+  Adding rows:
+    → Click "+ Row" to add a new experiment row
+    → Click "✕" on a row to remove it
+    → Click "⬆ CSV" to import from a spreadsheet file
+      (Your CSV file must have column headers: T, P, O2, I_obs)
+
+  STEP 3 — Click "⚡ Calibrate — Find A, B"
+
+WHAT THE RESULTS MEAN:
+
+  Correction Factor A (cyan number):
+    → The fitted weight for the Knudsen diffusion term
+    → If A ≈ 1.0: Knudsen resistance is exactly as the ideal model says
+    → If A > 1.0: The real sensor has MORE Knudsen resistance than ideal
+                  (e.g., A = 1.5 means 50% more Knudsen resistance)
+
+  Correction Factor B (purple number):
+    → The fitted weight for the Bulk diffusion term
+    → Same logic as A, but for bulk diffusion
+
+  C = 1.000 (fixed):
+    → Normalization constant, fixed at 1 in this version
+
+  R² (goodness of fit, 0 to 1):
+    → How well A and B together explain your observed data
+    → R² = 0.99999 → nearly perfect fit
+    → R² = 0.95    → good fit
+    → R² < 0.90    → poor fit (check your data or add more experiments)
+
+  RMSE and MAE:
+    → The average error between I_corrected and I_observed (in Amperes)
+    → Smaller is better
+
+  Bar Chart — I_obs vs I_ideal vs I_corrected:
+    → GREY bars  = what your sensor actually measured (I_obs)
+    → RED bars   = what the pure physics equation predicts (I_ideal)
+    → CYAN bars  = what the A,B corrected model predicts (I_corrected)
+    → Goal: CYAN bars should be as close to GREY bars as possible
+
+  Per-Experiment Table:
+    → Shows every row side-by-side with predicted values
+    → "Ideal err" = % error between I_ideal and I_obs (before correction)
+    → "Corr err"  = % error between I_corrected and I_obs (after correction)
+    → GREEN badge (< 5%)  = excellent match
+    → YELLOW badge (5–15%) = acceptable
+    → RED badge (> 15%)   = poor match (recheck that experiment)
+
+CSV FILE FORMAT (for import):
+  Your CSV file should look exactly like this (first row must be headers):
+
+  T,P,O2,I_obs
+  823,1.0,21,1.2e-5
+  823,1.0,40,2.5e-5
+  823,1.0,80,4.8e-5
+  823,1.0,95,5.9e-5
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 5 — PAGE 3: ANALYSIS
+  URL: http://localhost:5001/analysis
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PURPOSE:
+  A detailed visual report on your last calibration. You come here AFTER
+  running a calibration to understand the quality of your A, B fit.
+
+NOTE: This page shows data AUTOMATICALLY from your last calibration.
+      You do not need to enter anything. Just open the page.
+
+WHAT YOU SEE:
+
+  Top Row — A, B, C, R², RMSE, MAE, N:
+    → Summary of your calibration coefficients and fit quality.
+    → Same as described in Section 4.
+
+  Chart 1 — "Current Comparison" (grouped bar chart):
+    → Groups your experiments side by side showing:
+         Grey  = Observed (measured by your real sensor)
+         Red   = Ideal (pure physics, no correction)
+         Cyan  = Corrected (using A and B)
+    → Visually see: did the correction bring the cyan bars close to grey?
+
+  Chart 2 — "Error % per Experiment" (bar chart):
+    → Red bars  = error BEFORE correction (I_ideal vs I_obs)
+    → Green bars = error AFTER correction (I_corrected vs I_obs)
+    → You want: red bars tall, green bars near zero
+    → This shows HOW MUCH the A,B correction helped for each experiment
+
+  Chart 3 — "Corrected vs Observed" (scatter plot):
+    → X-axis = I_obs (what you actually measured)
+    → Y-axis = I_corrected (what the model predicts)
+    → The diagonal dashed line = perfect prediction
+    → Points close to the diagonal = excellent calibration
+    → Points far from the diagonal = some experiments don't fit well
+
+  Detail Table:
+    → Every experiment in a row with all calculated values
+    → Useful for checking individual numbers and exporting later
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 6 — PAGE 4: SENSITIVITY
+  URL: http://localhost:5001/sensitivity
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PURPOSE:
+  Pick ONE variable and sweep it across a range. See how the current
+  changes across that whole range as a line chart.
+
+  Example question: "If temperature goes from 600 K to 1200 K,
+                     how does the current change?"
+
+HOW TO USE:
+  STEP 1 — Click the variable you want to sweep:
+    → Temperature / Pressure / O₂ % / Radius / Length
+    → The selected chip turns CYAN to show it's active
+
+  STEP 2 — Set the range:
+    → "From" = minimum value of the sweep
+    → "To"   = maximum value of the sweep
+    → "Points" = how many calculation steps (more = smoother curve)
+    → The unit label changes automatically to match your variable
+
+  STEP 3 — Set all other variables to their BASE values
+    → These stay FIXED during the sweep
+    → Only the selected variable changes
+    → Example: if sweeping Temperature, Pressure stays at 1.0 atm,
+               O₂ stays at 21%, radius stays at 5e-6 m, etc.
+
+  STEP 4 — (Optional) Check "Also overlay I_corrected"
+    → Only available if you have run a Calibration
+    → Adds a second line to the chart using your A, B correction
+
+  STEP 5 — Click "▶ Plot"
+
+WHAT THE RESULTS MEAN:
+
+  The chart shows current (Y-axis) vs your chosen variable (X-axis).
+
+  CYAN line = I_ideal (pure physics, no correction)
+  GREEN dashed line = I_corrected (using A and B from calibration)
+
+  What to look for:
+    → Is the relationship linear, curved, or nonlinear?
+    → Temperature: current rises with T (diffusion is faster when hot)
+    → Pressure: nearly flat curve (effect nearly cancels in the equation)
+    → O₂ %: current rises sharply at high O₂ (logarithmic relationship)
+    → Radius: very steep — small radius change = large current change
+    → Length: current decreases as length increases (longer path = harder to diffuse)
+
+  The gap between CYAN and GREEN lines = the correction effect of A and B.
+  A large gap means your sensor deviates significantly from ideal behaviour.
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 7 — PAGE 5: PREDICTION
+  URL: http://localhost:5001/prediction
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+PURPOSE:
+  Once you have A and B from calibration, use this page to predict the
+  current at any NEW operating condition — even one you have never measured.
+
+HOW TO USE:
+  STEP 1 — The A and B values from your last calibration are shown
+            automatically at the top.
+    → You can override them by typing new values if you want to test
+      different corrections.
+
+  STEP 2 — Enter the NEW operating condition you want to predict:
+    → T, P, O₂, radius, length, M, D₀, α
+
+  STEP 3 — Click "▶ Predict Current"
+
+WHAT THE RESULTS MEAN:
+
+  Big number at the top = I_corrected (the predicted real current)
+    → This is what your sensor SHOULD read at the new condition
+    → Uses your A, B values to correct the ideal equation
+
+  Side panel values:
+    → I_ideal        = what pure physics predicts (without A,B)
+    → D_eff,corr     = corrected effective diffusion coefficient
+    → D_eff,ideal    = ideal effective diffusion coefficient
+    → Dₖ and Dᵦ     = individual Knudsen and Bulk values
+
+  Bar Chart (I_ideal vs I_corrected):
+    → RED bar  = I_ideal (pure physics)
+    → CYAN bar = I_corrected (calibration-corrected prediction)
+    → The difference shows how much your calibration adjusts the prediction
+
+  Key Values Card:
+    → Correction ratio = I_corrected / I_ideal
+    → If ratio ≈ 1.0 → calibration made little change at this condition
+    → If ratio > 1.0 → calibrated current is HIGHER than ideal
+    → If ratio < 1.0 → calibrated current is LOWER than ideal
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 8 — TYPICAL WORKFLOW (STEP BY STEP)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+Here is the recommended order to use the 5 pages:
+
+  DAY 1 — Understand the physics:
+    1. Open CALCULATOR page
+    2. Enter your sensor geometry (radius, length) and conditions
+    3. See what the ideal current should be
+    4. Look at the variable influence bars to know which parameter
+       matters most for your sensor design
+
+  DAY 2 — Calibrate against real data:
+    1. Measure I_obs at several T, P, O₂ conditions in the lab
+    2. Open CALIBRATION page
+    3. Enter your measurements in the table
+    4. Click Calibrate → get A and B
+    5. Check R² — should be > 0.99 for a good calibration
+
+  DAY 3 — Evaluate calibration quality:
+    1. Open ANALYSIS page (no input needed)
+    2. Look at the scatter plot — points should be on the diagonal
+    3. Look at error bars — corrected errors should all be < 5%
+
+  DAY 4 — Explore the physics:
+    1. Open SENSITIVITY page
+    2. Sweep Temperature from 500 to 1500 K — see how current varies
+    3. Sweep O₂ from 5% to 95% — see the nonlinear curve
+    4. Check the overlay to compare ideal vs corrected
+
+  DAY 5 — Make predictions:
+    1. Open PREDICTION page
+    2. Enter a NEW condition (e.g. T=900 K, P=2 atm, O₂=30%)
+    3. Get the predicted current for that condition
+    4. Use this to plan experiments or validate sensor readings
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 9 — UNITS REFERENCE
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  What you type → What the app uses internally
+  ─────────────────────────────────────────────
+  T in Kelvin        → used as K directly
+  P in atm           → converted to Pascals (Pa) for some formulas
+  O₂ in %            → converted to fraction (e.g. 21% → 0.21)
+  Radius in meters   → used as m directly  (e.g. 5e-6 = 0.000005 m)
+  Length in meters   → used as m directly  (e.g. 1e-4 = 0.0001 m)
+  M in g/mol         → converted to kg/mol (e.g. 32 → 0.032 kg/mol)
+  D₀ in cm²/s        → converted to m²/s  (e.g. 0.181 → 1.81×10⁻⁵ m²/s)
+  Current output     → always in Amperes (A)
+  Diffusion output   → always in m²/s
+
+  HOW TO READ SCIENTIFIC NOTATION ON SCREEN:
+    1.26e-4   means   1.26 × 10⁻⁴  =  0.000126
+    2.46e-3   means   2.46 × 10⁻³  =  0.00246
+    7.85e-11  means   7.85 × 10⁻¹¹ =  0.0000000000785
+
+  DEFAULT VALUES (already filled in when you open the app):
+    T     = 823 K       (550°C, a typical solid oxide fuel cell temperature)
+    P     = 1.0 atm     (atmospheric pressure)
+    O₂    = 21 %        (air)
+    a     = 5e-6 m      (5 micrometer radius microhole)
+    L     = 1e-4 m      (0.1 mm diffusion length)
+    M     = 32 g/mol    (oxygen molecule)
+    D₀    = 0.181 cm²/s (reference diffusion coefficient)
+    α     = 1.75        (Chapman-Enskog theory exponent)
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 10 — HOW TO START THE APP
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+METHOD A — From the Terminal (Mac):
+  1. Open Terminal
+  2. Type these commands one by one:
+
+     cd "/Volumes/Untitled/untitled folder 22"
+     source venv/bin/activate
+     python app.py
+
+  3. You will see:
+       * Running on http://127.0.0.1:5001
+  4. Open your browser and go to:
+       http://localhost:5001
+
+
+METHOD B — From Jupyter Notebook:
+  Run these 3 cells in order:
+
+  Cell 1 (install packages, first time only):
+    import subprocess, sys
+    subprocess.run([sys.executable, "-m", "pip", "install",
+                    "flask", "numpy", "scipy", "scikit-learn"], check=True)
+
+  Cell 2 (point to the folder):
+    import os
+    os.chdir(r"/Volumes/Untitled/untitled folder 22")
+
+  Cell 3 (start the app):
+    import threading
+    from app import app
+    threading.Thread(target=lambda: app.run(host="0.0.0.0", port=5001,
+                     debug=False, use_reloader=False), daemon=True).start()
+    print("Open: http://localhost:5001")
+
+  Then open http://localhost:5001 in your browser.
+
+
+STOPPING THE APP:
+  Terminal: press Ctrl + C
+  Jupyter:  go to Kernel menu → Restart Kernel
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 11 — TROUBLESHOOTING
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  Problem: "Port 5001 already in use"
+  Fix: Run this in Terminal:
+    lsof -ti:5001 | xargs kill -9
+    Then try starting again.
+
+  Problem: "ModuleNotFoundError: No module named 'flask'"
+  Fix: Run:
+    source venv/bin/activate
+    pip install flask numpy scipy scikit-learn
+
+  Problem: Analysis page shows "No calibration found"
+  Fix: Go to Calibration page first, enter data and click Calibrate.
+
+  Problem: Sensitivity chart does not appear
+  Fix: Make sure Min < Max in the range. Then click Plot.
+
+  Problem: R² is very low (< 0.9) after calibration
+  Fix: Add more experiments covering different O₂ values.
+       Each experiment should have a clearly different I_obs.
+       Check that I_obs values are typed correctly (positive, in Amperes).
+
+  Problem: Current value looks too large or too small
+  Fix: Double-check units. Common mistake: entering radius in micrometers
+       instead of meters. 5 μm = 5e-6 m (NOT 5).
+
+  Problem: Cannot type in the input boxes
+  Fix: Try clicking directly on the white number area inside the box.
+       If the page is zoomed in too much, zoom out with Cmd + "-"
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  SECTION 12 — FILE STRUCTURE (FOR REFERENCE)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+  untitled folder 22/
+  │
+  ├── app.py              Main Flask web server — handles all page routes
+  │                       and API endpoints
+  │
+  ├── physics.py          All physics equations:
+  │                       - Knudsen diffusion (Dₖ)
+  │                       - Bulk diffusion (Dᵦ)
+  │                       - Effective diffusion (D_eff)
+  │                       - Ideal current (I_ideal)
+  │                       - Sensitivity analysis (elasticity)
+  │
+  ├── calibration.py      Regression to find A and B:
+  │                       - Builds the matrix 1/D_eff_obs = A(1/Dₖ) + B(1/Dᵦ)
+  │                       - Least-squares fit using scipy
+  │                       - Computes R², RMSE, MAE
+  │
+  ├── requirements.txt    Python packages needed (flask, numpy, etc.)
+  │
+  ├── RUN_IN_JUPYTER.md   Instructions to run from Jupyter notebook
+  │
+  ├── USER_GUIDE.txt      This file
+  │
+  ├── data/
+  │   └── calibration_results.json   Last calibration saved here automatically
+  │
+  ├── static/
+  │   ├── style.css              All visual styles (dark theme, colors, layout)
+  │   ├── main.js                Shared JavaScript utilities
+  │   ├── chart.umd.min.js       Chart.js library (offline, no internet needed)
+  │   └── fonts/
+  │       ├── inter-300.woff2    \
+  │       ├── inter-400.woff2     |  Inter font files
+  │       ├── inter-500.woff2     |  (offline, no internet needed)
+  │       ├── inter-600.woff2     |
+  │       └── inter-700.woff2    /
+  │
+  └── templates/
+      ├── base.html         Navbar and page skeleton (shared by all pages)
+      ├── index.html        Page 1: Calculator
+      ├── calibration.html  Page 2: Calibration
+      ├── analysis.html     Page 3: Analysis
+      ├── sensitivity.html  Page 4: Sensitivity
+      └── prediction.html   Page 5: Prediction
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  END OF GUIDE
+  SensorCalib — Built with Flask + Chart.js + Python scipy
+  All files local — works completely without internet connection
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━

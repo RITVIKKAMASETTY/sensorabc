@@ -1,233 +1,484 @@
 {% extends "base.html" %}
 {% block title %}Calibration{% endblock %}
 
+{% block head %}
+<style>
+/* ── Page layout ──────────────────────────────────────────────── */
+.main-content { padding: 0; max-width: 100%; }
+
+.cal-screen {
+  display: grid;
+  grid-template-columns: 370px 1fr;
+  height: calc(100vh - 48px);
+  overflow: hidden;
+}
+
+/* ── LEFT PANEL ─────────────────────────────────────────────── */
+.cal-left {
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.cal-left-inner {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;          /* ← required for flex scroll */
+  padding: 1.1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.section-hd {
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+  margin-bottom: 0.4rem;
+}
+
+/* Compact field */
+.cfield { display: flex; flex-direction: column; gap: 0.18rem; }
+.cfield label {
+  font-size: 0.65rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.07em;
+  color: var(--text-dim);
+}
+.irow {
+  display: flex; align-items: stretch;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 6px; overflow: hidden;
+  transition: border-color 0.15s;
+}
+.irow:focus-within { border-color: var(--accent); }
+.irow input {
+  flex: 1; background: transparent; border: none;
+  color: var(--text); padding: 0.4rem 0.55rem;
+  font-size: 0.85rem; font-family: var(--font);
+  outline: none; min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+.irow input::placeholder { color: var(--text-dim); }
+.utag {
+  display: flex; align-items: center;
+  padding: 0 0.5rem;
+  background: rgba(0,0,0,0.2);
+  border-left: 1px solid var(--border);
+  font-size: 0.65rem; font-weight: 600;
+  color: var(--text-dim); white-space: nowrap;
+}
+
+.geo-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+}
+
+/* Experiment table */
+.exp-wrap {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+.exp-table { width: 100%; border-collapse: collapse; font-size: 0.78rem; }
+.exp-table thead th {
+  background: var(--card);
+  color: var(--text-dim);
+  padding: 0.4rem 0.45rem;
+  font-size: 0.63rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+.exp-table tbody td {
+  padding: 0.25rem 0.3rem;
+  border-bottom: 1px solid rgba(26,45,74,0.35);
+  vertical-align: middle;
+}
+.exp-table tbody tr:last-child td { border-bottom: none; }
+.exp-table input[type="number"] {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--text);
+  padding: 0.28rem 0.4rem;
+  font-size: 0.78rem;
+  font-family: var(--font);
+  width: 68px;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.exp-table input[type="number"]:focus { border-color: var(--accent); }
+.row-num { color: var(--text-dim); font-size: 0.7rem; padding: 0 0.4rem !important; }
+
+.table-actions {
+  display: flex; gap: 0.4rem;
+  padding: 0.45rem 0.55rem;
+  background: var(--card);
+  border-top: 1px solid var(--border);
+}
+.tbtn {
+  font-size: 0.72rem; font-weight: 600; font-family: var(--font);
+  padding: 0.3rem 0.65rem; border-radius: 4px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--text-muted); transition: all 0.15s;
+}
+.tbtn:hover { border-color: var(--accent); color: var(--accent); }
+.tbtn.danger { color: var(--red); }
+.tbtn.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+/* CSV upload hidden */
+#csv-inp { display: none; }
+
+/* Bottom action bar */
+.cal-footer {
+  padding: 0.8rem 1.1rem;
+  border-top: 1px solid var(--border);
+  display: flex; gap: 0.75rem; align-items: center;
+  flex-shrink: 0;
+}
+.run-btn {
+  flex: 1; padding: 0.6rem;
+  background: var(--accent); color: #060a12;
+  border: none; border-radius: 8px;
+  font-size: 0.88rem; font-weight: 700; font-family: var(--font);
+  cursor: pointer; transition: background 0.15s, box-shadow 0.15s;
+  display: flex; align-items: center; justify-content: center; gap: 0.4rem;
+}
+.run-btn:hover { background: #38e8ff; box-shadow: 0 0 14px rgba(34,211,238,0.3); }
+.run-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* ── RIGHT PANEL ─────────────────────────────────────────────── */
+.cal-right {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* Empty state */
+.cal-empty {
+  flex: 1; display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  color: var(--text-dim); gap: 0.6rem;
+}
+.cal-empty .icon { font-size: 3rem; opacity: 0.35; }
+
+/* Results area */
+.cal-results {
+  flex: 1; display: flex; flex-direction: column;
+  padding: 1.1rem 1.3rem;
+  gap: 0.9rem; overflow: hidden;
+}
+
+/* ABC coefficients */
+.abc-row {
+  display: flex; gap: 0.75rem; flex-shrink: 0;
+}
+.abc-card {
+  flex: 1; background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px; padding: 0.85rem 1rem;
+  display: flex; flex-direction: column; gap: 0.2rem;
+}
+.abc-card.hl-a { border-color: var(--accent); background: linear-gradient(135deg,var(--card),rgba(34,211,238,0.07)); }
+.abc-card.hl-b { border-color: var(--indigo);  background: linear-gradient(135deg,var(--card),rgba(129,140,248,0.07)); }
+.abc-card.hl-c { border-color: var(--border); }
+.abc-lbl { font-size: 0.63rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text-muted); }
+.abc-val { font-size: 1.55rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.abc-val.ca { color: var(--accent); }
+.abc-val.cb { color: var(--indigo); }
+.abc-val.cc { color: var(--text-muted); }
+.abc-sub { font-size: 0.63rem; color: var(--text-dim); margin-top: 0.1rem; }
+
+/* Metrics row */
+.metrics-row {
+  display: flex; gap: 0.6rem; flex-shrink: 0;
+}
+.mcard {
+  flex: 1; background: var(--surface);
+  border: 1px solid var(--border); border-radius: 8px;
+  padding: 0.55rem 0.75rem; text-align: center;
+}
+.mcard .ml { font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-dim); margin-bottom: 0.15rem; }
+.mcard .mv { font-size: 0.9rem; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.mcard.good .mv { color: var(--green); }
+
+/* Chart + table area */
+.bottom-area {
+  flex: 1; display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem;
+  min-height: 0; min-width: 0;
+}
+.chart-card, .table-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  display: flex; flex-direction: column;
+  overflow: hidden; min-height: 0;
+}
+.card-hd {
+  font-size: 0.63rem; font-weight: 700;
+  text-transform: uppercase; letter-spacing: 0.1em;
+  color: var(--accent);
+  padding: 0.6rem 0.9rem;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+}
+.chart-body {
+  flex: 1; padding: 0.75rem; min-height: 0;
+  position: relative;
+}
+.table-body {
+  flex: 1; overflow-y: auto; min-height: 0;
+}
+.res-table { width: 100%; border-collapse: collapse; font-size: 0.72rem; }
+.res-table thead th {
+  background: var(--surface); color: var(--text-dim);
+  padding: 0.4rem 0.6rem; font-size: 0.62rem;
+  font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap; text-align: left;
+  position: sticky; top: 0; z-index: 1;
+}
+.res-table tbody td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid rgba(26,45,74,0.35);
+  color: var(--text); white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.res-table tbody tr:last-child td { border-bottom: none; }
+.res-table tbody tr:hover td { background: rgba(255,255,255,0.015); }
+
+.badge-g { background: rgba(52,211,153,0.12); color: var(--green); border-radius: 100px; padding: 0.1rem 0.45rem; font-size: 0.65rem; font-weight: 700; }
+.badge-y { background: rgba(251,191,36,0.12); color: var(--yellow); border-radius: 100px; padding: 0.1rem 0.45rem; font-size: 0.65rem; font-weight: 700; }
+.badge-r { background: rgba(248,113,113,0.12); color: var(--red); border-radius: 100px; padding: 0.1rem 0.45rem; font-size: 0.65rem; font-weight: 700; }
+
+/* Error bar */
+.err-bar { background: var(--red-soft); border: 1px solid rgba(248,113,113,0.25); color: var(--red); padding: 0.45rem 0.75rem; border-radius: 6px; font-size: 0.78rem; margin: 0 1.1rem 0.5rem; }
+
+/* Btn spinner */
+.bsp { width:13px;height:13px;border:2px solid rgba(0,0,0,0.25);border-top-color:#060a12;border-radius:50%;animation:spin 0.65s linear infinite;display:inline-block; }
+@keyframes spin { to{transform:rotate(360deg);} }
+
+@media (max-width: 960px) {
+  .cal-screen { grid-template-columns: 1fr; height: auto; }
+  .cal-right { min-height: 80vh; }
+  .bottom-area { grid-template-columns: 1fr; }
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="page-header">
-  <h1 class="page-title">Calibration</h1>
-  <p class="page-subtitle">Enter multiple experiments to fit correction factors A and B (C = 1 fixed).</p>
-</div>
+<div class="cal-screen">
 
-<!-- ── Global / Geometry Parameters ─────────────────────────────── -->
-<div class="card">
-  <div class="card-title">Geometry &amp; Gas Parameters <span class="card-title-note">(shared across all experiments)</span></div>
-  <div class="form-grid">
-    <div class="form-group">
-      <label for="g-a">Microhole Radius</label>
-      <div class="input-wrapper">
-        <input type="number" id="g-a" value="5e-6" step="any" min="0">
-        <span class="unit">m</span>
+  <!-- ══ LEFT ════════════════════════════════════════════════════ -->
+  <div class="cal-left">
+    <div class="cal-left-inner">
+
+      <!-- Geometry / Gas (shared for all experiments) -->
+      <div>
+        <div class="section-hd">Geometry &amp; Gas Parameters</div>
+        <div class="geo-grid">
+          <div class="cfield">
+            <label for="g-a">Radius</label>
+            <div class="irow"><input type="number" id="g-a" value="5e-6" step="any"><span class="utag">m</span></div>
+          </div>
+          <div class="cfield">
+            <label for="g-L">Length</label>
+            <div class="irow"><input type="number" id="g-L" value="1e-4" step="any"><span class="utag">m</span></div>
+          </div>
+          <div class="cfield">
+            <label for="g-M">Mol. Mass</label>
+            <div class="irow"><input type="number" id="g-M" value="32" step="any"><span class="utag">g/mol</span></div>
+          </div>
+          <div class="cfield">
+            <label for="g-D0">D₀</label>
+            <div class="irow"><input type="number" id="g-D0" value="0.181" step="any"><span class="utag">cm²/s</span></div>
+          </div>
+          <div class="cfield" style="grid-column:span 2;">
+            <label for="g-alpha">Temperature Exponent α</label>
+            <div class="irow"><input type="number" id="g-alpha" value="1.75" step="any"><span class="utag">—</span></div>
+          </div>
+        </div>
       </div>
+
+      <!-- Experiment rows -->
+      <div>
+        <div class="section-hd">Experiments — T, P, O₂, I_observed</div>
+        <div class="exp-wrap">
+          <table class="exp-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>T (K)</th>
+                <th>P (atm)</th>
+                <th>O₂ (%)</th>
+                <th>I_obs (A)</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="exp-tbody"></tbody>
+          </table>
+          <div class="table-actions">
+            <button class="tbtn" onclick="addRow()">+ Row</button>
+            <label class="tbtn" for="csv-inp">⬆ CSV</label>
+            <input type="file" id="csv-inp" accept=".csv" onchange="importCSV(this)">
+            <button class="tbtn danger" onclick="clearRows()">Clear</button>
+            <span style="margin-left:auto;font-size:0.65rem;color:var(--text-dim);">CSV: T,P,O2,I_obs</span>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /.cal-left-inner -->
+
+    <div id="left-err"></div>
+
+    <div class="cal-footer">
+      <button class="run-btn" id="run-btn" onclick="runCalib()">
+        ⚡ Calibrate — Find A, B
+      </button>
     </div>
-    <div class="form-group">
-      <label for="g-L">Diffusion Length</label>
-      <div class="input-wrapper">
-        <input type="number" id="g-L" value="1e-4" step="any" min="0">
-        <span class="unit">m</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="g-M">Molecular Mass</label>
-      <div class="input-wrapper">
-        <input type="number" id="g-M" value="32" step="any" min="0">
-        <span class="unit">g/mol</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="g-D0">Reference Diffusion D₀</label>
-      <div class="input-wrapper">
-        <input type="number" id="g-D0" value="0.181" step="any" min="0">
-        <span class="unit">cm²/s</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="g-alpha">Temperature Exponent α</label>
-      <div class="input-wrapper">
-        <input type="number" id="g-alpha" value="1.75" step="any">
-        <span class="unit">—</span>
-      </div>
-    </div>
-  </div>
-</div>
+  </div><!-- /.cal-left -->
 
-<!-- ── Experiment Data ───────────────────────────────────────────── -->
-<div class="card">
-  <div class="card-title">Experiment Data</div>
+  <!-- ══ RIGHT ═══════════════════════════════════════════════════ -->
+  <div class="cal-right">
 
-  <div class="action-row mb2">
-    <button class="btn btn-secondary btn-sm" onclick="addExpRow()">+ Add Row</button>
-    <label class="btn btn-ghost btn-sm" style="cursor:pointer;" for="csv-upload">⬆ Import CSV</label>
-    <input type="file" id="csv-upload" accept=".csv,.txt" onchange="importCSV(this)">
-    <button class="btn btn-ghost btn-sm" onclick="clearTable()">Clear All</button>
-    <span class="text-dim" style="margin-left:auto;">CSV format: T, P, O2, I_obs (header row required)</span>
-  </div>
-
-  <div class="table-wrapper">
-    <table class="exp-table">
-      <thead>
-        <tr>
-          <th>#</th>
-          <th>T (K)</th>
-          <th>P (atm)</th>
-          <th>O₂ (%)</th>
-          <th>I_obs (A) — magnitude</th>
-          <th></th>
-        </tr>
-      </thead>
-      <tbody id="exp-tbody">
-        <!-- rows injected by JS -->
-      </tbody>
-    </table>
-  </div>
-
-  <div id="table-msg" class="mt2"></div>
-</div>
-
-<!-- ── Run Calibration ───────────────────────────────────────────── -->
-<div class="action-row">
-  <button class="btn btn-primary" id="calib-btn" onclick="runCalibration()">⚡ Run Calibration</button>
-</div>
-
-<div id="calib-error" class="hidden mt2"></div>
-
-<!-- ── Results ───────────────────────────────────────────────────── -->
-<div id="calib-results" class="hidden mt3">
-
-  <!-- A, B, C -->
-  <div class="card">
-    <div class="card-title">Calibration Coefficients</div>
-    <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(170px,1fr));">
-      <div class="metric-card accent">
-        <div class="metric-label">Correction Factor A</div>
-        <div class="metric-value color-accent" id="cr-A">—</div>
-        <div class="metric-unit">weights Knudsen term</div>
-      </div>
-      <div class="metric-card indigo">
-        <div class="metric-label">Correction Factor B</div>
-        <div class="metric-value color-indigo" id="cr-B">—</div>
-        <div class="metric-unit">weights Bulk term</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Normalization C</div>
-        <div class="metric-value" id="cr-C">1.000</div>
-        <div class="metric-unit">fixed (v1)</div>
-      </div>
+    <!-- Empty state -->
+    <div class="cal-empty" id="cal-empty">
+      <div class="icon">⚡</div>
+      <div style="font-size:0.85rem;">Add experiments and click <b>Calibrate</b></div>
+      <div style="font-size:0.72rem;color:var(--text-dim);">Needs at least 2 rows</div>
     </div>
 
-    <!-- Fit quality -->
-    <div class="divider"></div>
-    <div class="section-label">Fit Quality</div>
-    <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(150px,1fr));">
-      <div class="metric-card green">
-        <div class="metric-label">R²</div>
-        <div class="metric-value color-green" id="cr-R2">—</div>
-        <div class="metric-unit">closer to 1 is better</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">RMSE</div>
-        <div class="metric-value" id="cr-RMSE">—</div>
-        <div class="metric-unit">A</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">MAE</div>
-        <div class="metric-value" id="cr-MAE">—</div>
-        <div class="metric-unit">A</div>
-      </div>
-    </div>
-  </div>
+    <!-- Results -->
+    <div class="cal-results hidden" id="cal-results">
 
-  <!-- Per-experiment table -->
-  <div class="card">
-    <div class="card-title">Per-Experiment Results</div>
-    <div class="table-wrapper">
-      <table id="per-exp-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>T (K)</th>
-            <th>P (atm)</th>
-            <th>O₂ (%)</th>
-            <th>I_obs (A)</th>
-            <th>Dₖ (m²/s)</th>
-            <th>Dᵦ (m²/s)</th>
-            <th>D_eff,ideal</th>
-            <th>I_ideal (A)</th>
-            <th>D_eff,obs</th>
-            <th>I_corr (A)</th>
-            <th>Err ideal %</th>
-            <th>Err corr %</th>
-          </tr>
-        </thead>
-        <tbody id="per-exp-tbody"></tbody>
-      </table>
-    </div>
-  </div>
+      <!-- A, B, C cards -->
+      <div class="abc-row">
+        <div class="abc-card hl-a">
+          <div class="abc-lbl">Correction Factor A</div>
+          <div class="abc-val ca" id="r-A">—</div>
+          <div class="abc-sub">Knudsen weight</div>
+        </div>
+        <div class="abc-card hl-b">
+          <div class="abc-lbl">Correction Factor B</div>
+          <div class="abc-val cb" id="r-B">—</div>
+          <div class="abc-sub">Bulk diffusion weight</div>
+        </div>
+        <div class="abc-card hl-c">
+          <div class="abc-lbl">C (fixed)</div>
+          <div class="abc-val cc">1.000</div>
+          <div class="abc-sub">normalisation — v1</div>
+        </div>
+      </div>
 
-  <!-- Reciprocal table -->
-  <div class="card">
-    <div class="card-title">Regression Inputs <span class="card-title-note">Y = A·X₁ + B·X₂</span></div>
-    <div class="table-wrapper">
-      <table id="recip-table">
-        <thead>
-          <tr>
-            <th>#</th>
-            <th>O₂ (%)</th>
-            <th>X₁ = 1/Dₖ (s/m²)</th>
-            <th>X₂ = 1/Dᵦ (s/m²)</th>
-            <th>Y = 1/D_eff,obs (s/m²)</th>
-            <th>Y̅ predicted</th>
-            <th>Residual</th>
-          </tr>
-        </thead>
-        <tbody id="recip-tbody"></tbody>
-      </table>
-    </div>
-  </div>
+      <!-- Fit quality metrics -->
+      <div class="metrics-row">
+        <div class="mcard good">
+          <div class="ml">R²</div>
+          <div class="mv" id="r-R2">—</div>
+        </div>
+        <div class="mcard">
+          <div class="ml">RMSE (A)</div>
+          <div class="mv" id="r-RMSE">—</div>
+        </div>
+        <div class="mcard">
+          <div class="ml">MAE (A)</div>
+          <div class="mv" id="r-MAE">—</div>
+        </div>
+        <div class="mcard">
+          <div class="ml">Experiments</div>
+          <div class="mv" id="r-N">—</div>
+        </div>
+      </div>
 
-</div><!-- /#calib-results -->
+      <!-- Chart + table -->
+      <div class="bottom-area">
+
+        <div class="chart-card">
+          <div class="card-hd">I_obs vs I_ideal vs I_corrected</div>
+          <div class="chart-body">
+            <canvas id="cal-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="table-card">
+          <div class="card-hd">Per-Experiment Comparison</div>
+          <div class="table-body">
+            <table class="res-table">
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>O₂%</th>
+                  <th>I_obs (A)</th>
+                  <th>I_ideal (A)</th>
+                  <th>I_corr (A)</th>
+                  <th>Err ideal</th>
+                  <th>Err corr</th>
+                </tr>
+              </thead>
+              <tbody id="res-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /#cal-results -->
+
+  </div><!-- /.cal-right -->
+
+</div><!-- /.cal-screen -->
 {% endblock %}
 
 {% block scripts %}
 <script>
 let rowCount = 0;
+let calChart = null;
 
-// Default experiments
-const SEED_ROWS = [
-  { T:823, P:1.0, O2:21,  I_obs:'' },
-  { T:823, P:1.0, O2:40,  I_obs:'' },
-  { T:823, P:1.0, O2:80,  I_obs:'' },
-  { T:823, P:1.0, O2:95,  I_obs:'' },
-];
+// Default seed rows
+[
+  {T:823, P:1.0, O2:21,  I_obs:''},
+  {T:823, P:1.0, O2:40,  I_obs:''},
+  {T:823, P:1.0, O2:80,  I_obs:''},
+  {T:823, P:1.0, O2:95,  I_obs:''},
+].forEach(r => addRow(r));
 
-function addExpRow(data = {}) {
+function addRow(data = {}) {
   rowCount++;
   const idx = rowCount;
   const tbody = $('exp-tbody');
   const tr = document.createElement('tr');
-  tr.id = `row-${idx}`;
-  const T   = data.T    ?? 823;
-  const P   = data.P    ?? 1.0;
-  const O2  = data.O2   ?? '';
-  const Io  = data.I_obs ?? '';
+  tr.id = `erow-${idx}`;
   tr.innerHTML = `
-    <td style="color:var(--text-dim);padding:0.4rem 0.6rem;">${idx}</td>
-    <td><input type="number" id="r${idx}-T"    value="${T}"  step="any" min="1"    placeholder="T"></td>
-    <td><input type="number" id="r${idx}-P"    value="${P}"  step="any" min="0.001" placeholder="P"></td>
-    <td><input type="number" id="r${idx}-O2"   value="${O2}" step="any" min="0.01" max="99.9" placeholder="O₂"></td>
-    <td><input type="number" id="r${idx}-Iobs" value="${Io}" step="any" min="0"   placeholder="I_obs"></td>
-    <td><button class="btn btn-danger" onclick="deleteRow(${idx})">✕</button></td>
+    <td class="row-num">${idx}</td>
+    <td><input type="number" id="e${idx}-T"    value="${data.T ?? 823}"  step="any" placeholder="T"></td>
+    <td><input type="number" id="e${idx}-P"    value="${data.P ?? 1.0}"  step="any" placeholder="P"></td>
+    <td><input type="number" id="e${idx}-O2"   value="${data.O2 ?? ''}"  step="any" placeholder="O₂"></td>
+    <td><input type="number" id="e${idx}-Iobs" value="${data.I_obs ?? ''}" step="any" placeholder="I_obs"></td>
+    <td><button class="tbtn danger" onclick="delRow(${idx})" style="padding:0.18rem 0.45rem;font-size:0.68rem;">✕</button></td>
   `;
   tbody.appendChild(tr);
 }
 
-function deleteRow(idx) {
-  const tr = $(`row-${idx}`);
+function delRow(idx) {
+  const tr = $(`erow-${idx}`);
   if (tr) tr.remove();
 }
 
-function clearTable() {
+function clearRows() {
   $('exp-tbody').innerHTML = '';
   rowCount = 0;
-  hideEl('calib-results');
+  $('cal-results').classList.add('hidden');
+  $('cal-empty').classList.remove('hidden');
 }
 
 function importCSV(input) {
@@ -236,15 +487,11 @@ function importCSV(input) {
   const reader = new FileReader();
   reader.onload = e => {
     const { headers, rows } = parseCSV(e.target.result);
-    if (!headers.includes('t') && !headers.includes('T')) {
-      alert('CSV must have columns: T, P, O2, I_obs (case-insensitive).');
-      return;
-    }
     rows.forEach(row => {
-      addExpRow({
-        T:    parseFloat(row.t    || row.T    || 823),
-        P:    parseFloat(row.p    || row.P    || 1.0),
-        O2:   parseFloat(row.o2  || row.O2   || 0),
+      addRow({
+        T:     parseFloat(row.t    || row.T    || 823),
+        P:     parseFloat(row.p    || row.P    || 1.0),
+        O2:    parseFloat(row.o2   || row.O2   || 0),
         I_obs: row.i_obs || row.I_obs || row.iobs || ''
       });
     });
@@ -253,121 +500,163 @@ function importCSV(input) {
   input.value = '';
 }
 
-function collectExperiments() {
-  const experiments = [];
-  const rows = $('exp-tbody').querySelectorAll('tr');
-  for (const tr of rows) {
-    const idx = tr.id.replace('row-','');
-    const T    = parseFloat($(`r${idx}-T`).value);
-    const P    = parseFloat($(`r${idx}-P`).value);
-    const O2   = parseFloat($(`r${idx}-O2`).value);
-    const Iobs = parseFloat($(`r${idx}-Iobs`).value);
-    if ([T, P, O2, Iobs].some(v => !isFinite(v) || isNaN(v)))
-      throw new Error(`Row ${idx} has missing or invalid values.`);
-    if (Iobs <= 0) throw new Error(`Row ${idx}: I_obs must be positive (magnitude).`);
-    experiments.push({ T, P, O2, I_obs: Iobs });
+function collectGlobal() {
+  const g = {};
+  for (const f of ['a','L','M','D0','alpha']) {
+    const v = parseFloat($('g-' + f).value);
+    if (!isFinite(v)) throw new Error(`Global param "${f}" is invalid.`);
+    g[f] = v;
   }
-  if (experiments.length < 2) throw new Error('At least 2 experiments are needed for regression.');
-  return experiments;
+  return g;
 }
 
-function collectGlobal() {
-  const fields = ['a','L','M','D0','alpha'];
-  const p = {};
-  for (const f of fields) {
-    const v = parseFloat($(`g-${f}`).value);
-    if (!isFinite(v)) throw new Error(`Global parameter "${f}" is invalid.`);
-    p[f] = v;
+function collectExperiments() {
+  const rows = $('exp-tbody').querySelectorAll('tr');
+  const exps = [];
+  for (const tr of rows) {
+    const idx  = tr.id.replace('erow-','');
+    const T    = parseFloat($(`e${idx}-T`).value);
+    const P    = parseFloat($(`e${idx}-P`).value);
+    const O2   = parseFloat($(`e${idx}-O2`).value);
+    const Iobs = parseFloat($(`e${idx}-Iobs`).value);
+    if ([T,P,O2,Iobs].some(v => !isFinite(v)))
+      throw new Error(`Row ${idx}: fill all four columns (T, P, O₂, I_obs).`);
+    if (Iobs <= 0) throw new Error(`Row ${idx}: I_obs must be a positive number.`);
+    exps.push({ T, P, O2, I_obs: Iobs });
   }
-  return p;
+  if (exps.length < 2) throw new Error('Need at least 2 experiments for calibration.');
+  return exps;
 }
 
 function errBadge(pct) {
   if (pct == null) return '—';
-  const cls = pct < 5 ? 'badge-green' : pct < 15 ? 'badge-yellow' : 'badge-red';
-  return `<span class="badge ${cls}">${pct.toFixed(2)} %</span>`;
+  const cls = pct < 5 ? 'badge-g' : pct < 15 ? 'badge-y' : 'badge-r';
+  return `<span class="${cls}">${pct.toFixed(2)}%</span>`;
 }
 
-async function runCalibration() {
-  const btn = $('calib-btn');
-  clearMsg('calib-error');
+async function runCalib() {
+  const btn = $('run-btn');
+  $('left-err').innerHTML = '';
 
   let global_params, experiments;
   try {
     global_params = collectGlobal();
     experiments   = collectExperiments();
   } catch (e) {
-    showError('calib-error', e.message);
+    $('left-err').innerHTML = `<div class="err-bar">⚠ ${e.message}</div>`;
     return;
   }
 
-  setLoading(btn, true);
+  btn._orig = btn.innerHTML;
+  btn.innerHTML = '<span class="bsp"></span> Calibrating…';
+  btn.disabled  = true;
+
   try {
-    const resp = await API.post('/api/calibrate', { global_params, experiments });
-    if (resp.status !== 'ok') { showError('calib-error', resp.message); return; }
+    const resp = await fetch('/api/calibrate', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({global_params, experiments})
+    });
+    const data = await resp.json();
+    if (data.status !== 'ok') {
+      $('left-err').innerHTML = `<div class="err-bar">⚠ ${data.message}</div>`;
+      return;
+    }
 
-    const res = resp.result;
-    const A = res.A, B = res.B, C = res.C;
-    const m = res.metrics;
+    const res = data.result;
+    const exps = res.experiments;
+    const m    = res.metrics;
 
-    setText('cr-A', fmtFixed(A, 6));
-    setText('cr-B', fmtFixed(B, 6));
-    setText('cr-C', '1.000');
-    setText('cr-R2',   m.r2   != null ? m.r2.toFixed(5)   : '—');
-    setText('cr-RMSE', fmtSci(m.rmse));
-    setText('cr-MAE',  fmtSci(m.mae));
+    // ABC values
+    setText('r-A',    res.A.toFixed(6));
+    setText('r-B',    res.B.toFixed(6));
+    setText('r-R2',   m.r2  != null ? m.r2.toFixed(5) : '—');
+    setText('r-RMSE', fmtSci(m.rmse));
+    setText('r-MAE',  fmtSci(m.mae));
+    setText('r-N',    exps.length);
 
-    // Per-experiment table
-    const perBody = $('per-exp-tbody');
-    perBody.innerHTML = '';
-    for (const e of res.experiments) {
+    // Result table
+    const tbody = $('res-tbody');
+    tbody.innerHTML = '';
+    for (const e of exps) {
       const tr = document.createElement('tr');
       tr.innerHTML = `
         <td>${e.exp_index}</td>
-        <td>${e.T}</td>
-        <td>${e.P}</td>
         <td>${e.O2}</td>
         <td>${fmtSci(e.I_obs)}</td>
-        <td>${fmtSci(e.Dk)}</td>
-        <td>${fmtSci(e.Db)}</td>
-        <td>${fmtSci(e.Deff_ideal)}</td>
         <td>${fmtSci(e.I_ideal)}</td>
-        <td>${fmtSci(e.Deff_obs)}</td>
         <td>${fmtSci(e.I_corr)}</td>
         <td>${errBadge(e.pct_error_ideal)}</td>
         <td>${errBadge(e.pct_error_corr)}</td>
       `;
-      perBody.appendChild(tr);
+      tbody.appendChild(tr);
     }
 
-    // Reciprocal table
-    const recBody = $('recip-tbody');
-    recBody.innerHTML = '';
-    for (const e of res.experiments) {
-      // Y_pred = A/Dk + B/Db → same as 1/Deff_corr
-      const Y_pred = A * e.inv_Dk + B * e.inv_Db;
-      const resid  = Y_pred - e.inv_Deff_obs;
-      const tr = document.createElement('tr');
-      tr.innerHTML = `
-        <td>${e.exp_index}</td>
-        <td>${e.O2}</td>
-        <td>${fmtSci(e.inv_Dk)}</td>
-        <td>${fmtSci(e.inv_Db)}</td>
-        <td>${fmtSci(e.inv_Deff_obs)}</td>
-        <td>${fmtSci(Y_pred)}</td>
-        <td>${fmtSci(resid)}</td>
-      `;
-      recBody.appendChild(tr);
-    }
+    // Chart
+    buildChart(exps);
 
-    showEl('calib-results');
+    $('cal-empty').classList.add('hidden');
+    $('cal-results').classList.remove('hidden');
+
   } catch (e) {
-    showError('calib-error', e.message);
+    $('left-err').innerHTML = `<div class="err-bar">⚠ ${e.message}</div>`;
   }
-  setLoading(btn, false);
+
+  btn.innerHTML = btn._orig;
+  btn.disabled  = false;
 }
 
-// Seed default rows on load
-SEED_ROWS.forEach(r => addExpRow(r));
+function buildChart(exps) {
+  const labels  = exps.map(e => `Exp ${e.exp_index} (${e.O2}%)`);
+  const I_obs   = exps.map(e => e.I_obs);
+  const I_ideal = exps.map(e => e.I_ideal);
+  const I_corr  = exps.map(e => e.I_corr);
+
+  if (calChart) calChart.destroy();
+
+  calChart = new Chart($('cal-chart'), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: 'I_observed',
+          data: I_obs,
+          backgroundColor: 'rgba(143,163,191,0.5)',
+          borderColor: '#8fa3bf',
+          borderWidth: 1.5,
+          borderRadius: 4,
+        },
+        {
+          label: 'I_ideal (no correction)',
+          data: I_ideal,
+          backgroundColor: 'rgba(248,113,113,0.5)',
+          borderColor: '#f87171',
+          borderWidth: 1.5,
+          borderRadius: 4,
+        },
+        {
+          label: 'I_corrected (A,B,C=1)',
+          data: I_corr,
+          backgroundColor: 'rgba(34,211,238,0.5)',
+          borderColor: '#22d3ee',
+          borderWidth: 1.5,
+          borderRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'top', labels: { boxWidth: 10, padding: 10 } }
+      },
+      scales: {
+        x: { ticks: { font: { size: 10 } } },
+        y: { title: { display: true, text: 'Current (A)' } }
+      }
+    }
+  });
+}
 </script>
 {% endblock %}

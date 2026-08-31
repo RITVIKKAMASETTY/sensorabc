@@ -1,283 +1,309 @@
 {% extends "base.html" %}
 {% block title %}Prediction{% endblock %}
 
+{% block head %}
+<style>
+.main-content { padding: 0; max-width: 100%; }
+.pred-screen { display: grid; grid-template-columns: 340px 1fr; height: calc(100vh - 48px); overflow: hidden; }
+
+/* Left */
+.pred-left { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+.pred-left-body { flex:1; overflow-y:auto; min-height:0; padding:1.1rem; display:flex; flex-direction:column; gap:0.85rem; }
+.pred-left-foot { padding:0.8rem 1.1rem; border-top:1px solid var(--border); flex-shrink:0; }
+
+/* AB card */
+.ab-strip {
+  background: var(--card); border: 1px solid var(--border); border-radius: 8px;
+  padding: 0.75rem 0.85rem;
+}
+.ab-vals { display: flex; gap: 0.85rem; margin-bottom: 0.5rem; }
+.ab-item { flex: 1; }
+.ab-lbl { font-size: 0.62rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.09em; color: var(--text-dim); }
+.ab-val { font-size: 1.1rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.ab-val.a { color: var(--accent); }
+.ab-val.b { color: var(--purple); }
+
+.override-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+
+/* Right results */
+.pred-right { display: flex; flex-direction: column; overflow: hidden; background: var(--bg); }
+.pred-results { flex:1; padding:1.1rem 1.3rem; display:flex; flex-direction:column; gap:0.9rem; overflow:hidden; }
+
+.big-hero {
+  background: linear-gradient(135deg, var(--card) 0%, rgba(0,212,255,0.07) 100%);
+  border: 1px solid var(--accent); border-radius: 12px;
+  padding: 1.1rem 1.4rem; flex-shrink:0;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.bh-left .bh-lbl { font-size:0.62rem; font-weight:700; text-transform:uppercase; letter-spacing:0.12em; color:var(--text-muted); }
+.bh-val { font-size:2.4rem; font-weight:700; color:var(--accent); font-variant-numeric:tabular-nums; letter-spacing:-0.02em; line-height:1; }
+.bh-unit { font-size:0.78rem; color:var(--text-muted); margin-top:0.25rem; }
+.bh-right { display:flex; flex-direction:column; gap:0.2rem; text-align:right; }
+.bh-row { display:flex; gap:0.5rem; align-items:center; justify-content:flex-end; }
+.bh-rl { font-size:0.6rem; color:var(--text-dim); text-transform:uppercase; }
+.bh-rv { font-size:0.72rem; font-weight:600; color:var(--text-muted); font-variant-numeric:tabular-nums; min-width:88px; text-align:right; }
+
+.comp-two { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:0.9rem; min-height:0; min-width:0; }
+
+@media (max-width:860px) {
+  .pred-screen { grid-template-columns:1fr; height:auto; }
+  .pred-right { min-height:70vh; }
+  .comp-two { grid-template-columns:1fr; }
+  .pred-results { overflow:auto; }
+}
+</style>
+{% endblock %}
+
 {% block content %}
-<div class="page-header">
-  <h1 class="page-title">Prediction</h1>
-  <p class="page-subtitle">Use calibrated A, B to predict sensor current for new operating conditions.</p>
+<div class="pred-screen">
+
+  <!-- ══ LEFT ══════════════════════════════════════════════════ -->
+  <div class="pred-left">
+    <div class="pred-left-body">
+
+      <!-- A, B display / override -->
+      <div>
+        <div class="sec-hd">Calibration Coefficients</div>
+        <div class="ab-strip">
+          <div class="ab-vals">
+            <div class="ab-item">
+              <div class="ab-lbl">A (Knudsen weight)</div>
+              <div class="ab-val a" id="disp-A">
+                {% if calibration %}{{ "%.6f"|format(calibration.A) }}{% else %}—{% endif %}
+              </div>
+            </div>
+            <div class="ab-item">
+              <div class="ab-lbl">B (Bulk weight)</div>
+              <div class="ab-val b" id="disp-B">
+                {% if calibration %}{{ "%.6f"|format(calibration.B) }}{% else %}—{% endif %}
+              </div>
+            </div>
+          </div>
+          <div style="font-size:0.68rem;color:var(--text-dim);margin-bottom:0.55rem;">
+            {% if calibration %}From last calibration. Override below if needed.
+            {% else %}No calibration yet — enter A and B manually.{% endif %}
+          </div>
+          <div class="override-row">
+            <div class="cfield">
+              <label for="p-A">Override A</label>
+              <div class="irow">
+                <input type="number" id="p-A"
+                  value="{% if calibration %}{{ calibration.A }}{% endif %}"
+                  step="any" placeholder="e.g. 0.85">
+              </div>
+            </div>
+            <div class="cfield">
+              <label for="p-B">Override B</label>
+              <div class="irow">
+                <input type="number" id="p-B"
+                  value="{% if calibration %}{{ calibration.B }}{% endif %}"
+                  step="any" placeholder="e.g. 1.10">
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- New condition -->
+      <div>
+        <div class="sec-hd">New Operating Condition</div>
+        <div class="geo-grid">
+          <div class="cfield">
+            <label for="p-T">Temperature</label>
+            <div class="irow"><input type="number" id="p-T" value="823" step="any"><span class="utag">K</span></div>
+          </div>
+          <div class="cfield">
+            <label for="p-P">Pressure</label>
+            <div class="irow"><input type="number" id="p-P" value="1.0" step="any"><span class="utag">atm</span></div>
+          </div>
+          <div class="cfield">
+            <label for="p-O2">O₂ %</label>
+            <div class="irow"><input type="number" id="p-O2" value="21" step="any"><span class="utag">%</span></div>
+          </div>
+          <div class="cfield">
+            <label for="p-a">Radius</label>
+            <div class="irow"><input type="number" id="p-a" value="5e-6" step="any"><span class="utag">m</span></div>
+          </div>
+          <div class="cfield">
+            <label for="p-L">Length</label>
+            <div class="irow"><input type="number" id="p-L" value="1e-4" step="any"><span class="utag">m</span></div>
+          </div>
+          <div class="cfield">
+            <label for="p-M">Mol. Mass</label>
+            <div class="irow"><input type="number" id="p-M" value="32" step="any"><span class="utag">g/mol</span></div>
+          </div>
+          <div class="cfield">
+            <label for="p-D0">D₀</label>
+            <div class="irow"><input type="number" id="p-D0" value="0.181" step="any"><span class="utag">cm²/s</span></div>
+          </div>
+          <div class="cfield">
+            <label for="p-alpha">α</label>
+            <div class="irow"><input type="number" id="p-alpha" value="1.75" step="any"><span class="utag">—</span></div>
+          </div>
+        </div>
+      </div>
+
+    </div><!-- /.pred-left-body -->
+
+    <div id="p-err" style="padding:0 1.1rem 0.5rem;"></div>
+
+    <div class="pred-left-foot">
+      <button class="run-btn" id="p-btn" onclick="predict()">▶ Predict Current</button>
+    </div>
+  </div>
+
+  <!-- ══ RIGHT ══════════════════════════════════════════════════ -->
+  <div class="pred-right">
+
+    <div class="empty-state" id="p-empty">
+      <div class="ico">🔮</div>
+      <p>Enter A, B and a condition, then click <b>Predict</b></p>
+      <span class="text-dim">I_corrected = A/Dₖ + B/Dᵦ applied</span>
+    </div>
+
+    <div class="pred-results hidden" id="p-results">
+
+      <!-- Big hero -->
+      <div class="big-hero">
+        <div class="bh-left">
+          <div class="bh-lbl">Corrected Current (A, B applied)</div>
+          <div class="bh-val" id="pr-Icorr">—</div>
+          <div class="bh-unit">Amperes (A)</div>
+        </div>
+        <div class="bh-right">
+          <div class="bh-row"><span class="bh-rl">I_ideal</span><span class="bh-rv" id="pr-Iideal">—</span></div>
+          <div class="bh-row"><span class="bh-rl">D_eff,corr</span><span class="bh-rv" id="pr-Deff-c">—</span></div>
+          <div class="bh-row"><span class="bh-rl">D_eff,ideal</span><span class="bh-rv" id="pr-Deff-i">—</span></div>
+          <div class="bh-row"><span class="bh-rl">Dₖ</span><span class="bh-rv" id="pr-Dk">—</span></div>
+          <div class="bh-row"><span class="bh-rl">Dᵦ</span><span class="bh-rv" id="pr-Db">—</span></div>
+        </div>
+      </div>
+
+      <!-- Comparison cards + bar chart -->
+      <div class="comp-two">
+
+        <div class="rcard">
+          <div class="rcard-hd">I_ideal vs I_corrected</div>
+          <div class="rcard-body" style="padding:0.75rem;">
+            <canvas id="p-bar-chart"></canvas>
+          </div>
+        </div>
+
+        <div class="rcard">
+          <div class="rcard-hd">Key Values</div>
+          <div style="padding:1rem 1.1rem;display:flex;flex-direction:column;gap:0.75rem;overflow-y:auto;flex:1;">
+            <div class="mc a">
+              <div class="mc-lbl">I corrected</div>
+              <div class="mc-val ca" id="pr2-Icorr">—</div>
+              <div class="mc-sub">using A, B (C=1)</div>
+            </div>
+            <div class="mc">
+              <div class="mc-lbl">I ideal</div>
+              <div class="mc-val" id="pr2-Iideal">—</div>
+              <div class="mc-sub">pure physics, no correction</div>
+            </div>
+            <div class="mc p">
+              <div class="mc-lbl">Correction ratio</div>
+              <div class="mc-val cp" id="pr2-ratio">—</div>
+              <div class="mc-sub">I_corr / I_ideal</div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+  </div>
 </div>
-
-{% if not calibration %}
-<div class="alert alert-warning">
-  ⚠ No calibration found. Go to <a href="/calibration" style="color:inherit;font-weight:600;">Calibration</a> to generate A, B first.
-</div>
-{% endif %}
-
-<!-- ── Calibration status ─────────────────────────────────────────── -->
-<div class="card">
-  <div class="card-title">Calibration Coefficients</div>
-  {% if calibration %}
-  <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(155px,1fr));">
-    <div class="metric-card accent">
-      <div class="metric-label">A</div>
-      <div class="metric-value color-accent" id="disp-A">{{ "%.6f" | format(calibration.A) }}</div>
-      <div class="metric-unit">Knudsen weight</div>
-    </div>
-    <div class="metric-card indigo">
-      <div class="metric-label">B</div>
-      <div class="metric-value color-indigo" id="disp-B">{{ "%.6f" | format(calibration.B) }}</div>
-      <div class="metric-unit">Bulk weight</div>
-    </div>
-    <div class="metric-card">
-      <div class="metric-label">C</div>
-      <div class="metric-value" id="disp-C">1.000</div>
-      <div class="metric-unit">fixed (v1)</div>
-    </div>
-    <div class="metric-card green">
-      <div class="metric-label">R² (calibration)</div>
-      <div class="metric-value color-green">
-        {% if calibration.metrics.r2 is not none %}{{ "%.5f" | format(calibration.metrics.r2) }}{% else %}—{% endif %}
-      </div>
-      <div class="metric-unit">fit quality</div>
-    </div>
-  </div>
-  <div style="margin-top:1rem;">
-    <div class="alert alert-info" style="margin-bottom:0;">
-      ℹ These values come from the last calibration run.
-      <a href="/calibration" style="color:inherit;font-weight:600;margin-left:0.25rem;">Re-run calibration →</a>
-    </div>
-  </div>
-
-  <!-- Override A, B manually -->
-  <div class="divider"></div>
-  <div class="section-label">Override A, B (optional)</div>
-  <div class="form-grid" style="max-width:500px;">
-    <div class="form-group">
-      <label for="p-A">A</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-A" value="{{ calibration.A }}" step="any">
-        <span class="unit">—</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-B">B</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-B" value="{{ calibration.B }}" step="any">
-        <span class="unit">—</span>
-      </div>
-    </div>
-  </div>
-
-  {% else %}
-  <!-- No calibration: manual entry -->
-  <div class="alert alert-warning mb2">No calibration data. Enter A and B manually.</div>
-  <div class="form-grid" style="max-width:500px;">
-    <div class="form-group">
-      <label for="p-A">A</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-A" placeholder="e.g. 0.85" step="any">
-        <span class="unit">—</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-B">B</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-B" placeholder="e.g. 1.10" step="any">
-        <span class="unit">—</span>
-      </div>
-    </div>
-  </div>
-  {% endif %}
-</div>
-
-<!-- ── New condition ─────────────────────────────────────────────── -->
-<div class="card">
-  <div class="card-title">New Operating Condition</div>
-  <div class="form-grid">
-    <div class="form-group">
-      <label for="p-T">Temperature</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-T" value="823" step="any">
-        <span class="unit">K</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-P">Pressure</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-P" value="1.0" step="any">
-        <span class="unit">atm</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-O2">O₂ Concentration</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-O2" value="21" step="any" min="0.01" max="99.9">
-        <span class="unit">%</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-a">Microhole Radius</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-a" value="5e-6" step="any">
-        <span class="unit">m</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-L">Diffusion Length</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-L" value="1e-4" step="any">
-        <span class="unit">m</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-M">Molecular Mass</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-M" value="32" step="any">
-        <span class="unit">g/mol</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-D0">Reference D₀</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-D0" value="0.181" step="any">
-        <span class="unit">cm²/s</span>
-      </div>
-    </div>
-    <div class="form-group">
-      <label for="p-alpha">Exponent α</label>
-      <div class="input-wrapper">
-        <input type="number" id="p-alpha" value="1.75" step="any">
-        <span class="unit">—</span>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ── Actions ───────────────────────────────────────────────────── -->
-<div class="action-row">
-  <button class="btn btn-primary" id="p-btn" onclick="runPrediction()">▶ Predict Current</button>
-</div>
-
-<div id="p-error" class="hidden mt2"></div>
-
-<!-- ── Results ───────────────────────────────────────────────────── -->
-<div id="p-results" class="hidden mt3">
-
-  <!-- Main outputs -->
-  <div class="card">
-    <div class="card-title">Prediction Results</div>
-    <div class="metric-grid" style="grid-template-columns:repeat(auto-fill,minmax(175px,1fr));">
-      <div class="metric-card accent" style="grid-column:span 1;">
-        <div class="metric-label">Corrected Current</div>
-        <div class="metric-value color-accent" id="pr-Icorr" style="font-size:1.3rem;">—</div>
-        <div class="metric-unit">A (using A, B)</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Ideal Current</div>
-        <div class="metric-value" id="pr-Iideal">—</div>
-        <div class="metric-unit">A (no correction)</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">D_eff,corr</div>
-        <div class="metric-value" id="pr-Deff-corr">—</div>
-        <div class="metric-unit">m²/s</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">D_eff,ideal</div>
-        <div class="metric-value" id="pr-Deff-ideal">—</div>
-        <div class="metric-unit">m²/s</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Knudsen Dₖ</div>
-        <div class="metric-value" id="pr-Dk">—</div>
-        <div class="metric-unit">m²/s</div>
-      </div>
-      <div class="metric-card">
-        <div class="metric-label">Bulk Dᵦ</div>
-        <div class="metric-value" id="pr-Db">—</div>
-        <div class="metric-unit">m²/s</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Comparison chart -->
-  <div class="card">
-    <div class="card-title">Current Comparison</div>
-    <div class="chart-wrap" style="height:260px;">
-      <canvas id="p-compare-chart"></canvas>
-    </div>
-  </div>
-
-</div>
-
 {% endblock %}
 
 {% block scripts %}
 <script>
 let predChart = null;
 
-async function runPrediction() {
-  const btn = $('p-btn');
-  clearMsg('p-error');
+async function predict() {
+  const btn = document.getElementById('p-btn');
+  document.getElementById('p-err').innerHTML = '';
 
-  const A = parseFloat($('p-A').value);
-  const B = parseFloat($('p-B').value);
+  const A = parseFloat(document.getElementById('p-A').value);
+  const B = parseFloat(document.getElementById('p-B').value);
   if (!isFinite(A) || !isFinite(B)) {
-    showError('p-error', 'Please enter valid values for A and B.'); return;
+    document.getElementById('p-err').innerHTML = '<div class="err-bar">⚠ Enter valid A and B values.</div>';
+    return;
   }
 
   const flds = ['T','P','O2','a','L','M','D0','alpha'];
   const params = {};
   for (const f of flds) {
-    const v = parseFloat($('p-' + f).value);
-    if (!isFinite(v)) { showError('p-error', `Parameter "${f}" is invalid.`); return; }
+    const v = parseFloat(document.getElementById('p-' + f).value);
+    if (!isFinite(v)) {
+      document.getElementById('p-err').innerHTML = `<div class="err-bar">⚠ "${f}" is invalid.</div>`;
+      return;
+    }
     params[f] = v;
   }
 
-  setLoading(btn, true);
+  btn._orig = btn.innerHTML;
+  btn.innerHTML = '<span class="bsp"></span> Predicting…';
+  btn.disabled  = true;
+
   try {
-    const resp = await API.post('/api/predict', { params, A, B, C: 1 });
-    if (resp.status !== 'ok') { showError('p-error', resp.message); return; }
+    const resp = await fetch('/api/predict', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ params, A, B, C: 1 })
+    });
+    const data = await resp.json();
+    if (data.status !== 'ok') {
+      document.getElementById('p-err').innerHTML = `<div class="err-bar">⚠ ${data.message}</div>`;
+      return;
+    }
 
-    const r = resp.result;
-    setText('pr-Icorr',    fmtSci(r.I_corr));
-    setText('pr-Iideal',   fmtSci(r.I_ideal));
-    setText('pr-Deff-corr', fmtSci(r.Deff_corr));
-    setText('pr-Deff-ideal', fmtSci(r.Deff_ideal));
-    setText('pr-Dk',       fmtSci(r.Dk));
-    setText('pr-Db',       fmtSci(r.Db));
+    const r = data.result;
+    const fmt = v => v != null ? v.toExponential(4) : '—';
+    const fmtA = v => v != null ? v.toExponential(3) + ' m²/s' : '—';
 
-    // Comparison bar chart
+    document.getElementById('pr-Icorr').textContent  = fmt(r.I_corr);
+    document.getElementById('pr-Iideal').textContent = fmt(r.I_ideal) + ' A';
+    document.getElementById('pr-Deff-c').textContent = fmtA(r.Deff_corr);
+    document.getElementById('pr-Deff-i').textContent = fmtA(r.Deff_ideal);
+    document.getElementById('pr-Dk').textContent     = fmtA(r.Dk);
+    document.getElementById('pr-Db').textContent     = fmtA(r.Db);
+
+    document.getElementById('pr2-Icorr').textContent  = fmt(r.I_corr);
+    document.getElementById('pr2-Iideal').textContent = fmt(r.I_ideal);
+    const ratio = (r.I_corr && r.I_ideal) ? (r.I_corr / r.I_ideal).toFixed(4) : '—';
+    document.getElementById('pr2-ratio').textContent  = ratio;
+
+    // Show results BEFORE creating chart
+    document.getElementById('p-empty').classList.add('hidden');
+    document.getElementById('p-results').classList.remove('hidden');
+
     if (predChart) predChart.destroy();
-    predChart = new Chart($('p-compare-chart'), {
+    predChart = new Chart(document.getElementById('p-bar-chart'), {
       type: 'bar',
       data: {
-        labels: ['I_ideal', 'I_corr (calibrated)'],
+        labels: ['I_ideal', 'I_corrected'],
         datasets: [{
           data: [r.I_ideal, r.I_corr],
-          backgroundColor: ['rgba(248,113,113,0.6)', 'rgba(34,211,238,0.6)'],
-          borderColor: ['#f87171', '#22d3ee'],
-          borderWidth: 1,
-          borderRadius: 6,
+          backgroundColor: ['rgba(255,107,107,0.55)', 'rgba(0,212,255,0.55)'],
+          borderColor: ['#ff6b6b', '#00d4ff'],
+          borderWidth: 1.5, borderRadius: 6,
         }]
       },
       options: {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend: { display: false } },
-        scales: {
-          y: {
-            title: { display: true, text: 'Current (A)' },
-            beginAtZero: false,
-          }
-        }
+        scales: { y: { title: { display: true, text: 'Current (A)' } } }
       }
     });
 
-    showEl('p-results');
-  } catch (e) {
-    showError('p-error', e.message);
+  } catch(e) {
+    document.getElementById('p-err').innerHTML = `<div class="err-bar">⚠ ${e.message}</div>`;
   }
-  setLoading(btn, false);
+
+  btn.innerHTML = btn._orig;
+  btn.disabled  = false;
 }
 </script>
 {% endblock %}

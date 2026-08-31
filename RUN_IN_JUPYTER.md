@@ -1,67 +1,64 @@
-# Running SensorCalib in Jupyter Notebook
+# ⚗ Running SensorCalib in Jupyter
 
-## Step 1 — Install dependencies (run once)
+## Easiest way — use the ready-made notebook
 
-Paste this in a cell and run it:
+A notebook called **`run_app.ipynb`** is already in the project folder.
 
+```
+Step 1:  Open run_app.ipynb in Jupyter
+Step 2:  Click  Kernel → Restart & Run All
+Step 3:  Click the green button that appears → app opens in your browser
+Step 4:  Keep the notebook running while you use the app
+```
+
+That's it. The notebook handles everything automatically.
+
+---
+
+## If you prefer to do it manually (3 cells)
+
+Open a **new notebook**, paste and run each cell:
+
+### Cell 1 — Install packages *(once only)*
 ```python
 import subprocess, sys
 subprocess.run([sys.executable, "-m", "pip", "install",
-                "flask", "numpy", "scipy", "scikit-learn"], check=True)
-print("✅ All packages installed.")
+                "--quiet", "flask", "numpy", "scipy", "scikit-learn"])
+print("✅ Done")
 ```
 
----
-
-## Step 2 — Change directory to the project folder
-
+### Cell 2 — Go to the project folder
 ```python
 import os
-os.chdir(r"/Volumes/Untitled/untitled folder 22")   # ← update this path if needed
-print("Working directory:", os.getcwd())
+os.chdir(r"/Volumes/Untitled/untitled folder 22")
+print("Folder:", os.getcwd())
 ```
 
----
+> ⚠️ Change the path above if your folder is in a different location.
 
-## Step 3 — Start the app (paste and run this single cell)
-
+### Cell 3 — Start the app
 ```python
-import threading
+import threading, time
 from app import app
 
-PORT = 5001
-
 def run():
-    app.run(host="0.0.0.0", port=PORT, debug=False, use_reloader=False)
+    app.run(host="0.0.0.0", port=5001, debug=False, use_reloader=False)
 
-t = threading.Thread(target=run, daemon=True)
-t.start()
-
-from IPython.display import display, HTML
-display(HTML(f"""
-<div style="
-    background:#0e1729;color:#22d3ee;padding:1.2rem 1.5rem;
-    border-radius:10px;border:1px solid #22d3ee;font-family:monospace;
-    font-size:1rem;margin-top:0.5rem;display:inline-block;">
-  ⚗ SensorCalib is running →
-  <a href='http://localhost:{PORT}' target='_blank'
-     style='color:#34d399;font-weight:700;text-decoration:none;'>
-    http://localhost:{PORT}
-  </a>
-</div>
-"""))
-print(f"\n✅ App is running at http://localhost:{PORT}")
-print("Keep this cell running. Open the link in your browser.")
+threading.Thread(target=run, daemon=True).start()
+time.sleep(1.5)
+print("✅  Open in browser →  http://localhost:5001")
 ```
 
-> **The app stays alive as long as the notebook kernel is running.**  
-> Click the link above (or open `http://localhost:5001` in your browser).
+Then open **http://localhost:5001** in your browser.
 
 ---
 
-## Step 4 — Stop the app
+## Stopping the app
 
-Simply **restart the kernel** (`Kernel → Restart`) or shut down the notebook.
+| Method | How to stop |
+|---|---|
+| Notebook | Kernel → Restart Kernel |
+| Terminal | Press `Ctrl + C` |
 
 ---
 
@@ -69,29 +66,26 @@ Simply **restart the kernel** (`Kernel → Restart`) or shut down the notebook.
 
 | Problem | Fix |
 |---|---|
-| `Port 5001 already in use` | Change `PORT = 5001` to `5002` or any free port |
-| `ModuleNotFoundError: flask` | Re-run Step 1 |
-| `No module named 'app'` | Make sure Step 2 ran with the correct folder path |
-| Page doesn't load | Wait 2 seconds after running Step 3, then refresh |
+| `Port 5001 already in use` | Change `port=5001` to `port=5002` in Cell 3 |
+| `ModuleNotFoundError: flask` | Re-run Cell 1 |
+| `No module named 'app'` | Re-run Cell 2 with the correct folder path |
+| App opens but page is blank | Wait 2 seconds then refresh the browser |
+| `run_app.ipynb` not found | Make sure Jupyter is opened from the project folder |
 
 ---
 
-## Full project structure (for reference)
+## How to open Jupyter from the right folder
 
+**Mac Terminal:**
+```bash
+cd "/Volumes/Untitled/untitled folder 22"
+jupyter notebook
 ```
-untitled folder 22/
-├── app.py              ← Flask app
-├── physics.py          ← All physics equations
-├── calibration.py      ← A/B regression calibration
-├── static/
-│   ├── style.css
-│   └── main.js
-├── templates/
-│   ├── base.html
-│   ├── index.html      ← Calculator (main page)
-│   ├── calibration.html
-│   ├── analysis.html
-│   ├── sensitivity.html
-│   └── prediction.html
-└── data/               ← Calibration results saved here
+
+Or open JupyterLab:
+```bash
+cd "/Volumes/Untitled/untitled folder 22"
+jupyter lab
 ```
+
+Then double-click `run_app.ipynb` in the file browser on the left.
